@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 1. Bảng Tài khoản cá nhân
+model User {
+  id           String   @id @default(uuid())
+  fullName     String   @map("full_name")
+  email        String?  @unique
+  phoneNumber  String?  @unique @map("phone_number")
+  passwordHash String   @map("password_hash")
+  role         String   @default("REMOTE") // 'CONTROLLER' hoặc 'REMOTE'
+  authToken    String?  @map("auth_token")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  deviceTokens      DeviceToken[]
+  otpVerifications  OtpVerification[]
+  rooms             Room[]
+  roomParticipants  RoomParticipant[]
+  videos            Video[]
+  pushNotifications PushNotification[]
+
+  @@map("users")
+}
+
+// 2. Bảng Push Token thiết bị (FCM / APNs)
+model DeviceToken {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  pushToken  String   @map("push_token")
+  platform   String   // 'ANDROID', 'IOS', 'WEB'
+  deviceName String?  @map("device_name")
+  isActive   Boolean  @default(true) @map("is_active")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("device_tokens")
+}
+
+// 3. Bảng Mã OTP (Quên mật khẩu Email/SMS)
+model OtpVerification {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  target    String   // Email hoặc SĐT nhận mã
+  otpCode   String   @map("otp_code")
+  channel   String   // 'EMAIL' hoặc 'SMS'
+  expiresAt DateTime @map("expires_at")
+  isUsed    Boolean  @default(false) @map("is_used")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("otp_verifications")
+}
+
+// 4. Bảng Phòng quay
+model Room {
+  id           String   @id @default(uuid())
+  roomCode     String   @unique @map("room_code")
+  controllerId String   @map("controller_id")
+  status       String   @default("OPEN") // 'OPEN', 'RECORDING', 'CLOSED'
+  serverIp     String?  @map("server_ip")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  controller   User              @relation(fields: [controllerId], references: [id], onDelete: Cascade)
+  participants RoomParticipant[]
+  videos       Video[]
+
+  @@map("rooms")
+}
+
+// 5. Bảng Các máy Remote trong phòng
+model RoomParticipant {
+  id           String   @id @default(uuid())
+  roomId       String   @map("room_id")
+  userId       String   @map("user_id")
+  cameraLabel  String   @map("camera_label")
+  lens         String   @default("BACK") // 'BACK' hoặc 'FRONT'
+  batteryLevel Int      @default(100) @map("battery_level")
+  status       String   @default("READY") // 'READY', 'RECORDING', 'KICKED', 'LEFT'
+  joinedAt     DateTime @default(now()) @map("joined_at")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("room_participants")
+}
+
+// 6. Bảng Video đã upload lên Server Controller
+model Video {
+  id          String   @id @default(uuid())
+  roomId      String?  @map("room_id")
+  uploaderId  String   @map("uploader_id")
+  fileName    String   @map("file_name")
+  filePath    String   @map("file_path")
+  fileSize    BigInt   @default(0) @map("file_size")
+  durationSec Int      @default(0) @map("duration_sec")
+  uploadedAt  DateTime @default(now()) @map("uploaded_at")
+
+  room     Room? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  uploader User  @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  @@map("videos")
+}
+
+// 7. Bảng Lịch sử Push Notification
+model PushNotification {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  title     String
+  body      String
+  eventType String?  @map("event_type")
+  isSent    Boolean  @default(false) @map("is_sent")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("push_notifications")
+}

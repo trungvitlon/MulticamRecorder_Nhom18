@@ -1,0 +1,24 @@
+# Bảo mật — KHÔNG đẩy mật khẩu & key lên GitHub
+.env
+**/.env
+
+# Node.js
+**/node_modules/
+npm-debug.log*
+
+# Flutter & Android Build
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/android/.gradle/
+**/android/local.properties
+**/*.apk
+**/*.aab
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

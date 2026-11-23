@@ -1,0 +1,29 @@
+class ApiConstants {
+  // Đổi thành IP LAN máy tính của bạn khi chạy cùng điện thoại thật
+  static const String baseUrl = 'http://172.21.113.114:5000';
+
+  // Nhóm A — Xác thực & Tài khoản
+  static const String signup = '/auth/signup';
+  static const String verifyCode = '/auth/verify-code';
+  static const String checkVerifyCode = '/auth/verify-code/check';
+  static const String login = '/auth/login';
+  static const String refresh = '/auth/refresh';
+  static const String forgotPassword = '/auth/password/forgot';
+  static const String changePassword = '/auth/password';
+  static const String logout = '/auth/logout';
+  static const String deleteAccount = '/users/me';
+
+  // Nhóm B — Phòng & Ghép nối
+  static const String rooms = '/rooms';
+  static const String joinRoom = '/rooms/join';
+  static String roomMembers(String roomId) => '/rooms/$roomId/members';
+  static String kickMember(String roomId, String memberId) => '/rooms/$roomId/members/$memberId';
+  static String leaveRoom(String roomId) => '/rooms/$roomId/leave';
+  static String closeRoom(String roomId) => '/rooms/$roomId';
+
+  // Nhóm C — Đồng bộ & Điều khiển Start/Stop
+  static String syncRoom(String roomId) => '/rooms/$roomId/sync';
+  static String startRecording(String roomId) => '/rooms/$roomId/recording/start';
+  static String stopRecording(String roomId) => '/rooms/$roomId/recording/stop';
+  static String syncDevice(String deviceId) => '/devices/$deviceId/sync';
+}

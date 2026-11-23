@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Multi-Cam Recorder - Tuần 2</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #121212; color: #fff; margin: 0; padding: 15px; }
+    .header { text-align: center; margin-bottom: 20px; }
+    .container { display: flex; flex-direction: column; gap: 20px; max-width: 1100px; margin: 0 auto; }
+    @media(min-width: 768px) { .container { flex-direction: row; } }
+    .panel { flex: 1; background: #1e1e1e; border-radius: 14px; padding: 20px; border: 1px solid #333; }
+    h2 { margin-top: 0; border-bottom: 2px solid #333; padding-bottom: 10px; font-size: 20px; }
+    .btn { background: #1a73e8; color: white; border: none; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; font-size: 15px; transition: 0.2s; }
+    .btn:hover { opacity: 0.85; }
+    .btn-red { background: #d93025; }
+    .btn-green { background: #1e8e3e; }
+    .btn-secondary { background: #3c4043; }
+    input { width: 100%; padding: 12px; background: #2d2d2d; border: 1px solid #444; color: white; border-radius: 8px; font-size: 16px; margin: 8px 0 14px; }
+    .room-badge { background: #1a2733; color: #8ab4f8; padding: 14px; border-radius: 8px; text-align: center; font-size: 28px; font-weight: bold; letter-spacing: 5px; border: 2px dashed #1a73e8; margin-bottom: 15px; }
+    
+    /* Giao diện Thẻ Camera trên Controller */
+    .cam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; margin-top: 15px; }
+    .cam-card { background: #292a2d; border: 1px solid #3c4043; border-radius: 10px; padding: 15px; position: relative; }
+    .cam-badge { display: inline-block; background: #1a73e8; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; margin-bottom: 8px; }
+    .status-pill { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; float: right; background: #137333; color: #e6f4ea; }
+    .status-pill.recording { background: #c5221f; animation: pulse 1s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+    /* Màn hình Camera Preview trên Remote */
+    .camera-box { position: relative; width: 100%; height: 350px; background: #000; border-radius: 10px; overflow: hidden; margin-bottom: 15px; }
+    video { width: 100%; height: 100%; object-fit: cover; }
+    .cam-overlay { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.6); padding: 6px 12px; border-radius: 6px; font-size: 13px; }
+    .rec-indicator { color: #f28b82; font-weight: bold; display: flex; align-items: center; gap: 6px; }
+    .rec-dot { width: 10px; height: 10px; background: red; border-radius: 50%; display: inline-block; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1 style="margin: 0; color: #8ab4f8; font-size: 24px;">🎥 MULTI-CAM RECORDER</h1>
+    <p style="color: #aaa; margin-top: 5px; font-size: 14px;">Tuần 2: Mở Camera MP4 Cục bộ & Bảng Giám sát Thiết bị</p>
+  </div>
+
+  <div class="container">
+    <!-- PANEL 1: CONTROLLER -->
+    <div class="panel">
+      <h2 style="color: #8ab4f8;">🎮 BẢNG ĐIỀU KHIỂN CONTROLLER</h2>
+      <div id="ctrl-init">
+        <button class="btn" onclick="createRoom()">Tạo phòng quay mới</button>
+      </div>
+
+      <div id="ctrl-dashboard" style="display: none;">
+        <div>Mã phòng hiện tại:</div>
+        <div class="room-badge" id="display-room-code">------</div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0;">Danh sách Camera (<span id="count">0</span>):</h3>
+        </div>
+
+        <div class="cam-grid" id="camera-cards">
+          <!-- Các thẻ camera sẽ render tại đây -->
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL 2: REMOTE -->
+    <div class="panel">
+      <h2 style="color: #f28b82;">📱 MÁY REMOTE CAMERA</h2>
+
+      <!-- Form nhập mã ban đầu -->
+      <div id="remote-join-form">
+        <label>Tên thiết bị quay:</label>
+        <input type="text" id="dev-name" value="Camera Phone">
+
+        <label>Nhập mã phòng 6 ký tự:</label>
+        <input type="text" id="join-code" placeholder="VD: MC8K2F" maxlength="6" style="text-transform: uppercase;">
+
+        <button class="btn btn-red" onclick="joinRoom()">Vào phòng & Mở Camera</button>
+      </div>
+
+      <!-- Màn hình Camera Preview khi đã vào phòng -->
+      <div id="remote-camera-view" style="display: none;">
+        <div class="camera-box">
+          <video id="preview" autoplay playsinline muted></video>
+          <div class="cam-overlay">
+            <span id="remote-cam-id" style="font-weight: bold; color: #8ab4f8;">CAM_1</span>
+            <span class="rec-indicator" id="rec-status" style="display: none;">
+              <span class="rec-dot"></span> <span id="timer">00:00</span>
+            </span>
+            <span id="battery-disp">🔋 90%</span>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <button class="btn btn-secondary" onclick="flipCamera()">🔄 Lật Camera</button>
+          <button class="btn btn-red" id="btn-rec" onclick="toggleRecord()">🔴 Bắt đầu Quay</button>
+        </div>
+
+        <p id="save-status" style="font-size: 13px; color: #34a853; text-align: center; margin: 0;"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    let currentRole = null; // 'HOST' hoặc 'REMOTE'
+    let currentCameraId = '';
+    let currentLens = 'environment'; // 'environment' (Sau) hoặc 'user' (Trước)
+    let mediaStream = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let recordInterval = null;
+    let recordSeconds = 0;
+
+    // --- LOGIC CONTROLLER ---
+    function createRoom() {
+      currentRole = 'HOST';
+      socket.emit('CREATE_ROOM');
+    }
+
+    socket.on('ROOM_CREATED', (data) => {
+      document.getElementById('ctrl-init').style.display = 'none';
+      document.getElementById('ctrl-dashboard').style.display = 'block';
+      document.getElementById('display-room-code').innerText = data.roomCode;
+    });
+
+    socket.on('REMOTE_JOINED', (data) => renderCards(data.remotes));
+    socket.on('REMOTE_LIST_UPDATE', (data) => renderCards(data.remotes));
+    socket.on('REMOTE_LEFT', (data) => renderCards(data.remotes));
+
+    function renderCards(remotes) {
+      document.getElementById('count').innerText = remotes.length;
+      const container = document.getElementById('camera-cards');
+      if (remotes.length === 0) {
+        container.innerHTML = '<div style="color: #888; font-style: italic; grid-column: 1/-1;">Chờ máy remote kết nối...</div>';
+        return;
+      }
+
+      container.innerHTML = remotes.map(r => `
+        <div class="cam-card">
+          <div class="cam-badge">${r.cameraId}</div>
+          <span class="status-pill ${r.isRecording ? 'recording' : ''}">
+            ${r.isRecording ? '🔴 ĐANG QUAY' : '🟢 SẴN SÀNG'}
+          </span>
+          <div style="font-weight: bold; font-size: 16px; margin: 4px 0;">${r.deviceName}</div>
+          <div style="font-size: 13px; color: #aaa; line-height: 1.6;">
+            <div>Ống kính: <b>${r.lens === 'FRONT' ? '🤳 Camera Trước' : '📷 Camera Sau'}</b></div>
+            <div>Dung lượng: <b>${r.storageFreeGB} GB trống</b></div>
+            <div>Pin: <b>🔋 ${r.batteryLevel}%</b></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // --- LOGIC REMOTE & CAMERA ENGINE ---
+    async function joinRoom() {
+      const roomCode = document.getElementById('join-code').value.trim();
+      const deviceName = document.getElementById('dev-name').value.trim();
+      if (!roomCode || roomCode.length !== 6) {
+        alert('Vui lòng nhập đúng mã phòng 6 ký tự!');
+        return;
+      }
+
+      // Đọc % Pin thật của thiết bị (nếu trình duyệt hỗ trợ)
+      let batteryLevel = 90;
+      if (navigator.getBattery) {
+        try {
+          const battery = await navigator.getBattery();
+          batteryLevel = Math.round(battery.level * 100);
+        } catch (e) {}
+      }
+
+      socket.emit('JOIN_ROOM', { roomCode, deviceName, batteryLevel });
+    }
+
+    socket.on('JOIN_SUCCESS', async (data) => {
+      currentRole = 'REMOTE';
+      currentCameraId = data.assignedCamera.cameraId;
+
+      document.getElementById('remote-join-form').style.display = 'none';
+      document.getElementById('remote-camera-view').style.display = 'block';
+      document.getElementById('remote-cam-id').innerText = currentCameraId;
+
+      // Khởi động Camera thật của thiết bị
+      await startCamera(currentLens);
+    });
+
+    socket.on('JOIN_FAILED', (data) => alert(data.message));
+
+    // Khởi tạo Camera Stream
+    async function startCamera(facingMode) {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+      }
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facingMode, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: true
+        });
+        document.getElementById('preview').srcObject = mediaStream;
+      } catch (err) {
+        alert('Lỗi truy cập Camera/Mic: ' + err.message);
+      }
+    }
+
+    // Lật camera trước/sau (Chức năng 11)
+    async function flipCamera() {
+      currentLens = (currentLens === 'environment') ? 'user' : 'environment';
+      await startCamera(currentLens);
+
+      // Báo về Server & Controller
+      socket.emit('FLIP_CAMERA_LOCAL', {
+        cameraId: currentCameraId,
+        newLens: currentLens === 'environment' ? 'BACK' : 'FRONT'
+      });
+    }
+
+    // Quay và xuất file MP4 cục bộ
+    function toggleRecord() {
+      const btn = document.getElementById('btn-rec');
+      const status = document.getElementById('rec-status');
+
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+        // BẮT ĐẦU QUAY
+        recordedChunks = [];
+        const mimeType = MediaRecorder.isTypeSupported('video/mp4; codecs="avc1.42E01E, mp4a.40.2"') 
+          ? 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"' 
+          : 'video/webm; codecs=h264';
+
+        mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) recordedChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          // Tạo file và cho phép lưu về máy
+          const blob = new Blob(recordedChunks, { type: 'video/mp4' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.style.display = 'none';
+          a.href = url;
+          a.download = `${currentCameraId}_${Date.now()}.mp4`;
+          document.body.appendChild(a);
+          a.click();
+          document.getElementById('save-status').innerText = '✅ Đã quay và lưu file video MP4 vào máy thành công!';
+        };
+
+        mediaRecorder.start(1000); // Thu thập dữ liệu mỗi giây
+        btn.innerText = '⏹ Dừng Quay';
+        btn.className = 'btn btn-secondary';
+        status.style.display = 'flex';
+
+        // Bắt đầu đếm giây
+        recordSeconds = 0;
+        recordInterval = setInterval(() => {
+          recordSeconds++;
+          const m = String(Math.floor(recordSeconds / 60)).padStart(2, '0');
+          const s = String(recordSeconds % 60).padStart(2, '0');
+          document.getElementById('timer').innerText = `${m}:${s}`;
+        }, 1000);
+
+        // Báo cho Controller biết máy đang quay
+        socket.emit('CAMERA_STATUS_UPDATE', { cameraId: currentCameraId, isRecording: true });
+
+      } else {
+        // DỪNG QUAY
+        mediaRecorder.stop();
+        clearInterval(recordInterval);
+        btn.innerText = '🔴 Bắt đầu Quay';
+        btn.className = 'btn btn-red';
+        status.style.display = 'none';
+
+        // Báo cho Controller biết máy đã dừng
+        socket.emit('CAMERA_STATUS_UPDATE', { cameraId: currentCameraId, isRecording: false });
+      }
+    }
+  </script>
+</body>
+</html>
