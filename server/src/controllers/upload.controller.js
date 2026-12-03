@@ -195,3 +195,40 @@ exports.uploadChunk = async (req, res) => {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }
 };
+
+// 22. get_upload_status — GET /videos/uploads/:upload_id (Kiểm tra mảnh đã nhận/còn thiếu)
+exports.getUploadStatus = async (req, res) => {
+  try {
+    const { upload_id } = req.params;
+    if (!upload_id) {
+      return sendCode(res, CODE.PARAM_NOT_ENOUGH);
+    }
+
+    const session = uploadStore.getSession(upload_id);
+    if (!session) {
+      return sendCode(res, CODE.UPLOAD_NOT_FOUND);
+    }
+
+    if (session.uploader_id !== req.user.id) {
+      return sendCode(res, CODE.FORBIDDEN, null, 'Bạn không có quyền xem phiên upload này');
+    }
+
+    // Nếu phiên chưa hoàn tất và đã quá hạn expires_at -> báo hết hạn để client gọi lại init_upload
+    if (session.status !== 'completed' && new Date() > new Date(session.expires_at)) {
+      return sendCode(res, CODE.UPLOAD_NOT_FOUND, null, 'Phiên upload đã hết hạn, vui lòng gọi lại init_upload');
+    }
+
+    const receivedChunks = Array.from(session.received_chunks).sort((a, b) => a - b);
+    const missingChunks = uploadStore.getMissingChunks(upload_id);
+
+    return sendCode(res, CODE.OK, {
+      upload_id: session.upload_id,
+      status: session.status === 'uploading' ? 'in_progress' : session.status,
+      received_chunks: receivedChunks,
+      missing_chunks: missingChunks,
+      expires_at: session.expires_at
+    });
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};

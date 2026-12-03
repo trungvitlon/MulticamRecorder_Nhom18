@@ -16,4 +16,7 @@ router.post('/uploads', authenticateToken, uploadController.initUpload);
 // 21. upload_chunk (nhận field "chunk" dạng file binary)
 router.put('/uploads/:upload_id/chunks/:index', authenticateToken, upload.single('chunk'), uploadController.uploadChunk);
 
+// 22. get_upload_status
+router.get('/uploads/:upload_id', authenticateToken, uploadController.getUploadStatus);
+
 module.exports = router;
