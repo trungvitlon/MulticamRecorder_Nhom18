@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const roomStateStore = require('../utils/roomStateStore');
+const { getLocalIpAddress } = require('../utils/network');
 const crypto = require('crypto');
 const prisma = require('../config/prisma');
 const CODE = require('../constants/responseCodes');
@@ -227,6 +228,127 @@ exports.getUploadStatus = async (req, res) => {
       received_chunks: receivedChunks,
       missing_chunks: missingChunks,
       expires_at: session.expires_at
+    });
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
+
+// 23. complete_upload — POST /videos/uploads/:upload_id/complete
+exports.completeUpload = async (req, res) => {
+  try {
+    const { upload_id } = req.params;
+    if (!upload_id) {
+      return sendCode(res, CODE.PARAM_NOT_ENOUGH);
+    }
+
+    const session = uploadStore.getSession(upload_id);
+    if (!session) {
+      return sendCode(res, CODE.UPLOAD_NOT_FOUND);
+    }
+
+    if (session.uploader_id !== req.user.id) {
+      return sendCode(res, CODE.FORBIDDEN, null, 'Bạn không có quyền hoàn tất phiên upload này');
+    }
+
+    // 1. Kiểm tra xem còn thiếu mảnh nào không
+    const missingChunks = uploadStore.getMissingChunks(upload_id);
+    if (missingChunks.length > 0) {
+      return sendCode(
+        res,
+        CODE.PARAM_VALUE_INVALID,
+        { missing_chunks: missingChunks },
+        `Vẫn còn thiếu ${missingChunks.length} mảnh chưa upload`
+      );
+    }
+
+    // 2. Ghép lần lượt chunk_0 -> chunk_{N-1} thành file .mp4 hoàn chỉnh
+    const videoId = `vd_${crypto.randomUUID().slice(0, 8)}`;
+    const safeFileName = `${videoId}__${path.basename(session.file_name)}`;
+    const finalVideoPath = path.join(uploadStore.PATHS.VIDEO_DIR, safeFileName);
+
+    const hash = crypto.createHash('sha256');
+    let totalMergedBytes = 0;
+
+    // Tạo file trống rồi nối từng chunk vào để không tốn RAM khi ghép file lớn (tới 1GB)
+    fs.writeFileSync(finalVideoPath, Buffer.alloc(0));
+    for (let i = 0; i < session.total_chunks; i++) {
+      const chunkPath = path.join(session.tmp_dir, `chunk_${i}`);
+      if (!fs.existsSync(chunkPath)) {
+        fs.unlinkSync(finalVideoPath);
+        return sendCode(res, CODE.PARAM_VALUE_INVALID, { missing_chunks: [i] }, `Thiếu file vật lý của mảnh ${i}`);
+      }
+      const chunkBuf = fs.readFileSync(chunkPath);
+      fs.appendFileSync(finalVideoPath, chunkBuf);
+      hash.update(chunkBuf);
+      totalMergedBytes += chunkBuf.length;
+    }
+
+    // 3. Đối chiếu mã băm SHA-256 toàn file
+    const mergedSha256 = hash.digest('hex').toLowerCase();
+    if (mergedSha256 !== session.sha256.toLowerCase()) {
+      fs.unlinkSync(finalVideoPath);
+      return sendCode(
+        res,
+        CODE.PARAM_VALUE_INVALID,
+        { expected_sha256: session.sha256, actual_sha256: mergedSha256 },
+        'Sai mã băm SHA-256 toàn file, vui lòng kiểm tra và gửi lại mảnh hỏng'
+      );
+    }
+
+    // 4. Lưu Thumbnail .jpg (nếu client gửi kèm field "thumbnail")
+    const thumbFileName = `${videoId}.jpg`;
+    const thumbPath = path.join(uploadStore.PATHS.THUMB_DIR, thumbFileName);
+    if (req.file && req.file.buffer) {
+      fs.writeFileSync(thumbPath, req.file.buffer);
+    }
+
+    // 5. Kiểm tra room_id hợp lệ (tránh lỗi khóa ngoại nếu không truyền room_id)
+    let validRoomId = null;
+    if (session.room_id) {
+      const roomExists = await prisma.room.findUnique({ where: { id: session.room_id } });
+      if (roomExists) validRoomId = roomExists.id;
+    }
+
+    // 6. Lưu bản ghi Video chính thức vào SQLite
+    const savedVideo = await prisma.video.create({
+      data: {
+        id: videoId,
+        roomId: validRoomId,
+        uploaderId: req.user.id,
+        fileName: safeFileName,
+        filePath: finalVideoPath,
+        fileSize: BigInt(totalMergedBytes),
+        durationSec: session.duration_sec || 0
+      }
+    });
+
+    // 7. Dọn sạch thư mục tạm uploads/tmp/<upload_id> & cập nhật trạng thái
+    fs.rmSync(session.tmp_dir, { recursive: true, force: true });
+    uploadStore.markCompleted(upload_id);
+
+    if (session.device_id) {
+      roomStateStore.updateDeviceTelemetry(session.device_id, {
+        user_id: req.user.id,
+        local_video_uid: session.local_video_uid,
+        upload_state: 'uploaded',
+        upload_percent: 100
+      });
+    }
+    if (validRoomId) {
+      roomStateStore.bumpRoomRevision(validRoomId);
+    }
+
+    const hostUrl = `http://${getLocalIpAddress()}:${process.env.PORT || 5000}`;
+
+    return sendCode(res, CODE.OK, {
+      video_id: savedVideo.id,
+      local_video_uid: session.local_video_uid,
+      url: `${hostUrl}/videos/${savedVideo.id}/stream`,
+      thumbnail_url: `${hostUrl}/videos/${savedVideo.id}/thumbnail`,
+      duration_ms: (savedVideo.durationSec || 0) * 1000,
+      size: Number(savedVideo.fileSize),
+      created_at: savedVideo.uploadedAt.toISOString()
     });
   } catch (err) {
     return sendCode(res, CODE.DB_ERROR, null, err.message);

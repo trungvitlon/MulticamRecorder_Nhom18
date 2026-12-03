@@ -19,4 +19,7 @@ router.put('/uploads/:upload_id/chunks/:index', authenticateToken, upload.single
 // 22. get_upload_status
 router.get('/uploads/:upload_id', authenticateToken, uploadController.getUploadStatus);
 
+// 23. complete_upload (có thể gửi kèm optional thumbnail .jpg)
+router.post('/uploads/:upload_id/complete', authenticateToken, upload.single('thumbnail'), uploadController.completeUpload);
+
 module.exports = router;
