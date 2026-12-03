@@ -1,9 +1,19 @@
 const express = require('express');
+const multer = require('multer');
 const router = express.Router();
 const uploadController = require('../controllers/upload.controller');
 const { authenticateToken } = require('../middlewares/auth.middleware');
 
+// Dùng memoryStorage (tối đa 10MB/mảnh) để kiểm tra SHA-256 nhanh trước khi ghi đĩa
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }
+});
+
 // 20. init_upload
 router.post('/uploads', authenticateToken, uploadController.initUpload);
+
+// 21. upload_chunk (nhận field "chunk" dạng file binary)
+router.put('/uploads/:upload_id/chunks/:index', authenticateToken, upload.single('chunk'), uploadController.uploadChunk);
 
 module.exports = router;

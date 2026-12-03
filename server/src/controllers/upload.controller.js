@@ -1,3 +1,6 @@
+const fs = require('fs');
+const path = require('path');
+const roomStateStore = require('../utils/roomStateStore');
 const crypto = require('crypto');
 const prisma = require('../config/prisma');
 const CODE = require('../constants/responseCodes');
@@ -119,6 +122,76 @@ exports.initUpload = async (req, res) => {
             video_id: null
         });
     } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
+
+// 21. upload_chunk — PUT /videos/uploads/:upload_id/chunks/:index
+exports.uploadChunk = async (req, res) => {
+  try {
+    const { upload_id, index } = req.params;
+    const chunkChecksum = req.headers['chunk_checksum'] || req.headers['chunk-checksum'];
+
+    if (!upload_id || index === undefined) {
+      return sendCode(res, CODE.PARAM_NOT_ENOUGH);
+    }
+
+    const session = uploadStore.getSession(upload_id);
+    if (!session || session.status !== 'uploading') {
+      return sendCode(res, CODE.UPLOAD_NOT_FOUND);
+    }
+
+    if (session.uploader_id !== req.user.id) {
+      return sendCode(res, CODE.FORBIDDEN, null, 'Bạn không có quyền upload vào phiên này');
+    }
+
+    const chunkIndex = Number(index);
+    if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= session.total_chunks) {
+      return sendCode(res, CODE.PARAM_VALUE_INVALID, { field: 'index' }, `index phải nằm trong khoảng 0 đến ${session.total_chunks - 1}`);
+    }
+
+    // Lấy buffer nhị phân từ multer (multipart/form-data field "chunk") hoặc raw body
+    const chunkBuffer = req.file ? req.file.buffer : (Buffer.isBuffer(req.body) ? req.body : null);
+    if (!chunkBuffer || chunkBuffer.length === 0) {
+      return sendCode(res, CODE.PARAM_NOT_ENOUGH, { field: 'chunk' }, 'Thiếu dữ liệu nhị phân của chunk');
+    }
+
+    // Kiểm tra checksum SHA-256 của riêng mảnh này (nếu client gửi kèm header)
+    if (chunkChecksum) {
+      const actualHash = crypto.createHash('sha256').update(chunkBuffer).digest('hex');
+      if (actualHash.toLowerCase() !== String(chunkChecksum).trim().toLowerCase()) {
+        return sendCode(res, CODE.PARAM_VALUE_INVALID, { field: 'chunk_checksum' }, 'Checksum mảnh không khớp, cần gửi lại mảnh này');
+      }
+    }
+
+    // Lưu mảnh xuống thư mục tạm uploads/tmp/<upload_id>/chunk_<index>
+    const chunkPath = path.join(session.tmp_dir, `chunk_${chunkIndex}`);
+    fs.writeFileSync(chunkPath, chunkBuffer);
+
+    uploadStore.markChunkReceived(upload_id, chunkIndex);
+    const percent = uploadStore.getUploadPercent(upload_id);
+
+    // Cập nhật upload_percent lên roomStateStore để Controller thấy qua sync_room
+    if (session.device_id) {
+      roomStateStore.updateDeviceTelemetry(session.device_id, {
+        user_id: req.user.id,
+        upload_state: 'uploading',
+        upload_percent: percent
+      });
+    }
+    if (session.room_id) {
+      roomStateStore.bumpRoomRevision(session.room_id);
+    }
+
+    const missing = uploadStore.getMissingChunks(upload_id);
+    const nextExpected = missing.length > 0 ? missing[0] : session.total_chunks;
+
+    return sendCode(res, CODE.OK, {
+      chunk_index: chunkIndex,
+      received: chunkBuffer.length,
+      next_expected_index: nextExpected
+    });
+  } catch (err) {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }
 };
