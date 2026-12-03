@@ -94,7 +94,7 @@ describe('BỘ KIỂM THỬ TỰ ĐỘNG 19 API - MULTI-CAM RECORDER', () => {
   it('4. POST /auth/login - Đăng nhập Controller & Remote', async () => {
     const ctrl = await api('/auth/login', {
       method: 'POST',
-      body: { email: 'admin@multicam.com', password: 'control123', device_id: 'dv_ctrl_test', device_type: 4, device_name: 'Ctrl PC' }
+      body: { email: 'admin@multicam.com', password: 'Controller@123', device_id: 'dv_ctrl_test', device_type: 4, device_name: 'Ctrl PC' }
     });
     assert.equal(ctrl.json.code, '1000');
     assert.equal(ctrl.json.data.account_role, 'controller');

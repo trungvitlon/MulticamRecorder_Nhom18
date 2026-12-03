@@ -17,6 +17,7 @@ const setupRoomSocket = require('./src/socket/room.socket');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'] } });
+app.set('io', io); // Cho phép các REST API đẩy lệnh tức thì qua Socket.IO
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());

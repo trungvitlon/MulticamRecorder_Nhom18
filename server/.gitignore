@@ -1,4 +1,4 @@
-# Bảo mật — KHÔNG đẩy mật khẩu & key lên GitHub
+# Bảo mật - KHÔNG đẩy mật khẩu & key lên GitHub
 .env
 **/.env
 
@@ -22,3 +22,8 @@ npm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# SQLite Local Database
+**/*.db
+**/*.db-journal
+**/*.db-wal
