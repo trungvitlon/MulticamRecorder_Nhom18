@@ -12,6 +12,7 @@ const authRoutes = require('./src/routes/auth.routes');
 const userRoutes = require('./src/routes/user.routes');
 const roomRoutes = require('./src/routes/room.routes');
 const deviceRoutes = require('./src/routes/device.routes');
+const videoRoutes = require('./src/routes/video.routes');
 const setupRoomSocket = require('./src/socket/room.socket');
 
 const app = express();
@@ -29,6 +30,7 @@ app.use('/auth', authRoutes);
 app.use('/users', userRoutes);
 app.use('/rooms', roomRoutes);
 app.use('/devices', deviceRoutes);
+app.use('/videos', videoRoutes);
 
 app.get('/api/status', (req, res) => {
   sendSuccess(res, 200, 'Server đang hoạt động', {
