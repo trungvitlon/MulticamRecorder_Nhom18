@@ -471,10 +471,7 @@ exports.forgotPassword = async (req, res) => {
       data: { isUsed: true }
     });
 
-    return sendCode(res, CODE.OK, {
-      user_id: record.userId,
-      password_reset: '1'
-    });
+    return sendCode(res, CODE.OK, {});
   } catch (err) {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }
@@ -536,10 +533,23 @@ exports.changePassword = async (req, res) => {
       data: { isUsed: true }
     });
 
-    return sendCode(res, CODE.OK, {
-      user_id: user.id,
-      password_changed: '1'
-    });
+    // Thu hồi toàn bộ refresh token của các thiết bị KHÁC, giữ nguyên thiết bị hiện tại
+    if (req.user.device_id) {
+      await prisma.deviceToken.updateMany({
+        where: {
+          userId: user.id,
+          id: { not: `${user.id}_${req.user.device_id}` }
+        },
+        data: { isActive: false }
+      });
+    } else {
+      await prisma.deviceToken.updateMany({
+        where: { userId: user.id },
+        data: { isActive: false }
+      });
+    }
+
+    return sendCode(res, CODE.OK, {});
   } catch (err) {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }
@@ -549,6 +559,12 @@ exports.changePassword = async (req, res) => {
 exports.logout = async (req, res) => {
   try {
     const targetDeviceId = (req.body && req.body.device_id) || req.user.device_id || null;
+
+    // Nếu đang ở trong phòng -> tự động rời phòng trước
+    await prisma.roomParticipant.updateMany({
+      where: { userId: req.user.id, status: { in: ['READY', 'RECORDING'] } },
+      data: { status: 'LEFT' }
+    });
 
     if (targetDeviceId) {
       await prisma.deviceToken.updateMany({
@@ -562,11 +578,7 @@ exports.logout = async (req, res) => {
       });
     }
 
-    return sendCode(res, CODE.OK, {
-      user_id: req.user.id,
-      device_id: targetDeviceId,
-      logged_out: '1'
-    });
+    return sendCode(res, CODE.OK, {});
   } catch (err) {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }
@@ -575,6 +587,18 @@ exports.logout = async (req, res) => {
 // 9. delete_account — DELETE /users/me (Chuẩn App Store & Google Play)
 exports.deleteAccount = async (req, res) => {
   try {
+    const { password, confirm } = req.body || {};
+
+    if (!password || confirm === undefined) {
+      return sendCode(res, CODE.PARAM_NOT_ENOUGH);
+    }
+    if (typeof password !== 'string' || typeof confirm !== 'boolean') {
+      return sendCode(res, CODE.PARAM_TYPE_INVALID);
+    }
+    if (confirm !== true) {
+      return sendCode(res, CODE.PARAM_VALUE_INVALID, { field: 'confirm' }, 'Bạn phải xác nhận đồng ý xóa tài khoản');
+    }
+
     const user = await prisma.user.findUnique({
       where: { id: req.user.id },
       include: { videos: true }
@@ -582,25 +606,21 @@ exports.deleteAccount = async (req, res) => {
 
     if (!user) return sendCode(res, CODE.USER_NOT_FOUND);
     if (user.role === 'CONTROLLER') {
-      return sendCode(res, CODE.FORBIDDEN, null, 'Không thể xóa tài khoản Controller hệ thống');
+      return sendCode(res, CODE.FORBIDDEN, null, 'Tài khoản Controller không thể xóa');
     }
 
     // Xóa toàn bộ file video vật lý trên ổ đĩa của user này
-    let deletedVideosCount = 0;
     for (const video of user.videos) {
       if (video.filePath && fs.existsSync(video.filePath)) {
         fs.unlinkSync(video.filePath);
       }
-      deletedVideosCount++;
     }
 
     // Xóa vĩnh viễn user (Prisma tự động Cascade xóa mọi bảng liên quan)
     await prisma.user.delete({ where: { id: user.id } });
 
     return sendCode(res, CODE.OK, {
-      deleted_user_id: user.id,
-      deleted_videos_count: deletedVideosCount,
-      account_deleted: '1'
+      deleted_at: new Date().toISOString()
     });
   } catch (err) {
     return sendCode(res, CODE.DB_ERROR, null, err.message);

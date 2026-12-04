@@ -306,15 +306,27 @@ describe('BỘ KIỂM THỬ TỰ ĐỘNG 19 API - MULTI-CAM RECORDER', () => {
     const refreshFail = await api('/auth/refresh', { method: 'POST', body: { refresh_token: remRefresh1 } });
     assert.equal(refreshFail.json.code, '1004');
 
-    // Không cho xóa Controller
-    const delCtrl = await api('/users/me', { method: 'DELETE', token: ctrlToken });
+        // Không cho xóa Controller
+    const delCtrl = await api('/users/me', {
+      method: 'DELETE',
+      token: ctrlToken,
+      body: { password: 'control123', confirm: true } // Thay bằng mật khẩu Controller của bạn nếu đã đổi
+    });
     assert.equal(delCtrl.json.code, '1005');
 
-    // Xóa sạch 2 tài khoản test khỏi PostgreSQL Neon
-    const del1 = await api('/users/me', { method: 'DELETE', token: remToken1 });
+    // Xóa sạch 2 tài khoản test khỏi SQLite
+    const del1 = await api('/users/me', {
+      method: 'DELETE',
+      token: remToken1,
+      body: { password: 'Password123', confirm: true }
+    });
     assert.equal(del1.json.code, '1000');
 
-    const del2 = await api('/users/me', { method: 'DELETE', token: remToken2 });
+    const del2 = await api('/users/me', {
+      method: 'DELETE',
+      token: remToken2,
+      body: { password: 'NewPass456', confirm: true }
+    });
     assert.equal(del2.json.code, '1000');
   });
 });
