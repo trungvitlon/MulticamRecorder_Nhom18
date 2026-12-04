@@ -1,4 +1,5 @@
 const { describe, it } = require('node:test');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 
 const BASE_URL = 'http://localhost:5000';
@@ -37,6 +38,8 @@ describe('BỘ KIỂM THỬ TỰ ĐỘNG 19 API - MULTI-CAM RECORDER', () => {
   let inviteCode = '';
   let memberId = '';
   let startCmdId = '';
+  let videoId1 = '';
+  let videoId2 = '';
   let latestRevision = '';
 
   // ==========================================
@@ -297,9 +300,187 @@ describe('BỘ KIỂM THỬ TỰ ĐỘNG 19 API - MULTI-CAM RECORDER', () => {
   });
 
   // ==========================================
+  // NHÓM D: TỰ ĐỘNG UPLOAD VIDEO (4 API)
+  // ==========================================
+  it('16. Nhóm D - init_upload, upload_chunk, get_upload_status, complete_upload & chống trùng', async () => {
+    const fakeMp4 = Buffer.from(`Fake MP4 video binary content ${ts}`);
+    const sha256 = crypto.createHash('sha256').update(fakeMp4).digest('hex');
+    const localUid1 = `uid_${ts}_1`;
+
+    // 16a. Chặn file > 1GB (1016)
+    const tooBig = await api('/videos/uploads', {
+      method: 'POST',
+      token: remToken1,
+      body: {
+        file_name: 'big.mp4',
+        file_size: 2000000000,
+        mime_type: 'video/mp4',
+        checksum_sha256: sha256,
+        metadata: {
+          local_video_uid: localUid1, device_id: deviceId, camera_name: 'Cam Auto 1',
+          session_id: `S${inviteCode}`, recorded_at: '2026-12-04T08:00:00Z',
+          duration_ms: 5000, resolution: '1920x1080', fps: '30'
+        }
+      }
+    });
+    assert.equal(tooBig.json.code, '1016');
+
+    // 16b. Khởi tạo phiên upload hợp lệ
+    const init = await api('/videos/uploads', {
+      method: 'POST',
+      token: remToken1,
+      body: {
+        file_name: `20261204T080000Z__Cam_Auto_1__S${inviteCode}__${localUid1}.mp4`,
+        file_size: fakeMp4.length,
+        mime_type: 'video/mp4',
+        checksum_sha256: sha256,
+        metadata: {
+          room_id: roomId, local_video_uid: localUid1, device_id: deviceId, camera_name: 'Cam Auto 1',
+          session_id: `S${inviteCode}`, recorded_at: '2026-12-04T08:00:00Z',
+          duration_ms: 5000, resolution: '1920x1080', fps: '30'
+        }
+      }
+    });
+    assert.equal(init.json.code, '1000');
+    assert.equal(init.json.data.already_uploaded, 0);
+    const uploadId = init.json.data.upload_id;
+
+    // 16c. Upload chunk 0 bằng FormData
+    const form = new FormData();
+    form.append('chunk', new Blob([fakeMp4], { type: 'application/octet-stream' }), 'chunk_0');
+    const chunkRes = await fetch(`${BASE_URL}/videos/uploads/${uploadId}/chunks/0`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${remToken1}` },
+      body: form
+    });
+    const chunkJson = await chunkRes.json();
+    assert.equal(chunkJson.code, '1000');
+    assert.equal(chunkJson.data.chunk_index, 0);
+
+    // 16d. Kiểm tra trạng thái upload
+    const statusRes = await api(`/videos/uploads/${uploadId}`, { token: remToken1 });
+    assert.equal(statusRes.json.code, '1000');
+    assert.deepEqual(statusRes.json.data.received_chunks, [0]);
+    assert.deepEqual(statusRes.json.data.missing_chunks, []);
+
+    // 16e. Hoàn tất upload (ghép file & kiểm tra SHA-256)
+    const complete = await api(`/videos/uploads/${uploadId}/complete`, {
+      method: 'POST',
+      token: remToken1
+    });
+    assert.equal(complete.json.code, '1000');
+    videoId1 = complete.json.data.video_id;
+    assert.ok(videoId1);
+
+    // 16f. Gọi lại init_upload cùng local_video_uid -> trả về already_uploaded = 1
+    const dupInit = await api('/videos/uploads', {
+      method: 'POST',
+      token: remToken1,
+      body: {
+        file_name: `20261204T080000Z__Cam_Auto_1__S${inviteCode}__${localUid1}.mp4`,
+        file_size: fakeMp4.length,
+        mime_type: 'video/mp4',
+        checksum_sha256: sha256,
+        metadata: {
+          local_video_uid: localUid1, device_id: deviceId, camera_name: 'Cam Auto 1',
+          session_id: `S${inviteCode}`, recorded_at: '2026-12-04T08:00:00Z',
+          duration_ms: 5000, resolution: '1920x1080', fps: '30'
+        }
+      }
+    });
+    assert.equal(dupInit.json.data.already_uploaded, 1);
+    assert.equal(dupInit.json.data.video_id, videoId1);
+  });
+
+  // ==========================================
+  // NHÓM E: THƯ VIỆN VIDEO (5 API)
+  // ==========================================
+  it('17. GET /videos & GET /videos/:id - Xem danh sách, phân quyền & phát stream có chữ ký', async () => {
+    const listCtrl = await api('/videos?index=0&count=20', { token: ctrlToken });
+    assert.equal(listCtrl.json.code, '1000');
+    assert.ok(listCtrl.json.data.videos.some(v => v.id === videoId1));
+
+    // Remote khác (user2) không được xem video của user1
+    const forbiddenView = await api(`/videos/${videoId1}`, { token: remToken2 });
+    assert.equal(forbiddenView.json.code, '1005');
+
+    // Controller xem chi tiết và lấy URL stream có chữ ký
+    const detail = await api(`/videos/${videoId1}`, { token: ctrlToken });
+    assert.equal(detail.json.code, '1000');
+    assert.ok(detail.json.data.url.includes('sig='));
+
+    // Kiểm tra URL stream hoạt động thực tế
+    const streamRes = await fetch(detail.json.data.url);
+    assert.equal(streamRes.status, 200);
+  });
+
+  it('18. GET /videos/:id/download - Chặn Remote (1005) & Controller tải thành công', async () => {
+    const remDeny = await api(`/videos/${videoId1}/download`, { token: remToken1 });
+    assert.equal(remDeny.json.code, '1005');
+
+    const ctrlOk = await api(`/videos/${videoId1}/download`, { token: ctrlToken });
+    assert.equal(ctrlOk.json.code, '1000');
+    assert.ok(ctrlOk.json.data.download_url);
+    assert.ok(ctrlOk.json.data.checksum_sha256);
+
+    // Kiểm tra downloaded_by_controller đã chuyển thành 1
+    const listAfter = await api('/videos?index=0&count=20', { token: ctrlToken });
+    const found = listAfter.json.data.videos.find(v => v.id === videoId1);
+    assert.equal(found.downloaded_by_controller, 1);
+  });
+
+  it('19. DELETE /videos/:id & POST /videos/bulk-delete - Xóa 1 clip & xóa hàng loạt', async () => {
+    // Chặn Remote xóa video
+    const remDeny = await api(`/videos/${videoId1}`, { method: 'DELETE', token: remToken1 });
+    assert.equal(remDeny.json.code, '1005');
+
+    // Upload thêm 1 video thứ 2 để test xóa hàng loạt
+    const fakeMp4_2 = Buffer.from(`Second MP4 content ${ts}`);
+    const sha2 = crypto.createHash('sha256').update(fakeMp4_2).digest('hex');
+    const init2 = await api('/videos/uploads', {
+      method: 'POST',
+      token: remToken1,
+      body: {
+        file_name: `20261204T080500Z__Cam_Auto_1__S${inviteCode}__uid_${ts}_2.mp4`,
+        file_size: fakeMp4_2.length,
+        mime_type: 'video/mp4',
+        checksum_sha256: sha2,
+        metadata: {
+          local_video_uid: `uid_${ts}_2`, device_id: deviceId, camera_name: 'Cam Auto 1',
+          session_id: `S${inviteCode}`, recorded_at: '2026-12-04T08:05:00Z',
+          duration_ms: 4000, resolution: '1920x1080', fps: '30'
+        }
+      }
+    });
+    const up2 = init2.json.data.upload_id;
+    const form2 = new FormData();
+    form2.append('chunk', new Blob([fakeMp4_2]), 'chunk_0');
+    await fetch(`${BASE_URL}/videos/uploads/${up2}/chunks/0`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${remToken1}` }, body: form2
+    });
+    const comp2 = await api(`/videos/uploads/${up2}/complete`, { method: 'POST', token: remToken1 });
+    videoId2 = comp2.json.data.video_id;
+
+    // 19a. Controller xóa 1 clip (videoId1)
+    const delOne = await api(`/videos/${videoId1}`, { method: 'DELETE', token: ctrlToken });
+    assert.equal(delOne.json.code, '1000');
+
+    // 19b. Controller xóa hàng loạt (videoId2 có thật + vd_khong_ton_tai)
+    const bulk = await api('/videos/bulk-delete', {
+      method: 'POST',
+      token: ctrlToken,
+      body: { video_ids: [videoId2, 'vd_khong_ton_tai'] }
+    });
+    assert.equal(bulk.json.code, '1000');
+    assert.deepEqual(bulk.json.data.deleted, [videoId2]);
+    assert.equal(bulk.json.data.failed[0].video_id, 'vd_khong_ton_tai');
+    assert.equal(bulk.json.data.failed[0].reason, 'NOT_FOUND');
+  });
+
+  // ==========================================
   // DỌN DẸP: LOGOUT & XÓA TÀI KHOẢN TEST
   // ==========================================
-  it('16. POST /auth/logout & DELETE /users/me - Đăng xuất & Dọn sạch tài khoản test', async () => {
+  it('20. POST /auth/logout & DELETE /users/me - Đăng xuất & Dọn sạch tài khoản test', async () => {
     const logout = await api('/auth/logout', { method: 'POST', token: remToken1, body: { device_id: deviceId } });
     assert.equal(logout.json.code, '1000');
 
