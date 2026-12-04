@@ -35,6 +35,9 @@ router.get('/:video_id/download', authenticateToken, requireController, videoCon
 // 27. delete_video (CHỈ Controller gọi được)
 router.delete('/:video_id', authenticateToken, requireController, videoController.deleteVideo);
 
+// 28. delete_videos_bulk (CHỈ Controller gọi được)
+router.post('/bulk-delete', authenticateToken, requireController, videoController.deleteVideosBulk);
+
 // 24. get_list_videos
 router.get('/', authenticateToken, videoController.getListVideos);
 

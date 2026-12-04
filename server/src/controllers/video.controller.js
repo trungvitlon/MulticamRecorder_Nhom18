@@ -377,3 +377,63 @@ exports.deleteVideo = async (req, res) => {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }
 };
+
+// 28. delete_videos_bulk — POST /videos/bulk-delete (CHỈ Controller gọi được, tối đa 50 clip)
+exports.deleteVideosBulk = async (req, res) => {
+  try {
+    const { video_ids } = req.body || {};
+
+    if (!video_ids) {
+      return sendCode(res, CODE.PARAM_NOT_ENOUGH);
+    }
+    if (!Array.isArray(video_ids) || video_ids.some(id => typeof id !== 'string')) {
+      return sendCode(res, CODE.PARAM_TYPE_INVALID, { field: 'video_ids' }, 'video_ids phải là mảng chuỗi');
+    }
+    if (video_ids.length === 0 || video_ids.length > 50) {
+      return sendCode(
+        res,
+        CODE.PARAM_VALUE_INVALID,
+        { field: 'video_ids' },
+        'Mỗi lần chỉ được xóa từ 1 đến tối đa 50 clip'
+      );
+    }
+
+    const uniqueIds = [...new Set(video_ids.map(id => id.trim()).filter(Boolean))];
+    const deleted = [];
+    const failed = [];
+
+    for (const vid of uniqueIds) {
+      try {
+        const video = await prisma.video.findUnique({ where: { id: vid } });
+        if (!video) {
+          failed.push({ video_id: vid, reason: 'NOT_FOUND' });
+          continue;
+        }
+
+        // Xóa file .mp4 vật lý
+        if (video.filePath && fs.existsSync(video.filePath)) {
+          fs.unlinkSync(video.filePath);
+        }
+
+        // Xóa thumbnail .jpg nếu có
+        const thumbPath = path.join(uploadStore.PATHS.THUMB_DIR, `${video.id}.jpg`);
+        if (fs.existsSync(thumbPath)) {
+          fs.unlinkSync(thumbPath);
+        }
+
+        await prisma.video.delete({ where: { id: video.id } });
+        downloadedVideoIds.delete(video.id);
+        deleted.push(vid);
+      } catch (innerErr) {
+        failed.push({ video_id: vid, reason: 'DELETE_ERROR' });
+      }
+    }
+
+    return sendCode(res, CODE.OK, {
+      deleted,
+      failed
+    });
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
