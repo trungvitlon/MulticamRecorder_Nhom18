@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const router = express.Router();
 const uploadController = require('../controllers/upload.controller');
+const videoController = require('../controllers/video.controller');
 const { authenticateToken } = require('../middlewares/auth.middleware');
 
 // Dùng memoryStorage (tối đa 10MB/mảnh) để kiểm tra SHA-256 nhanh trước khi ghi đĩa
@@ -21,5 +22,8 @@ router.get('/uploads/:upload_id', authenticateToken, uploadController.getUploadS
 
 // 23. complete_upload (có thể gửi kèm optional thumbnail .jpg)
 router.post('/uploads/:upload_id/complete', authenticateToken, upload.single('thumbnail'), uploadController.completeUpload);
+
+// 24. get_list_videos
+router.get('/', authenticateToken, videoController.getListVideos);
 
 module.exports = router;
