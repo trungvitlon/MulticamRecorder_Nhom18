@@ -32,6 +32,9 @@ router.get('/:video_id', authenticateToken, videoController.getVideo);
 router.get('/:video_id/download/file', videoController.downloadFile);
 router.get('/:video_id/download', authenticateToken, requireController, videoController.getDownloadUrl);
 
+// 27. delete_video (CHỈ Controller gọi được)
+router.delete('/:video_id', authenticateToken, requireController, videoController.deleteVideo);
+
 // 24. get_list_videos
 router.get('/', authenticateToken, videoController.getListVideos);
 

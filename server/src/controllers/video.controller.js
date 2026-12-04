@@ -342,3 +342,38 @@ exports.downloadFile = async (req, res) => {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }
 };
+
+// 27. delete_video — DELETE /videos/:video_id (CHỈ Controller gọi được)
+exports.deleteVideo = async (req, res) => {
+  try {
+    const { video_id } = req.params;
+    if (!video_id) return sendCode(res, CODE.PARAM_NOT_ENOUGH);
+
+    const video = await prisma.video.findUnique({ where: { id: video_id } });
+    if (!video) {
+      return sendCode(res, CODE.VIDEO_NOT_FOUND);
+    }
+
+    // 1. Xóa file .mp4 vật lý trên Server (nếu còn tồn tại)
+    if (video.filePath && fs.existsSync(video.filePath)) {
+      fs.unlinkSync(video.filePath);
+    }
+
+    // 2. Xóa file thumbnail .jpg đi kèm (nếu có)
+    const thumbPath = path.join(uploadStore.PATHS.THUMB_DIR, `${video.id}.jpg`);
+    if (fs.existsSync(thumbPath)) {
+      fs.unlinkSync(thumbPath);
+    }
+
+    // 3. Xóa bản ghi trong SQLite
+    await prisma.video.delete({ where: { id: video.id } });
+    downloadedVideoIds.delete(video.id);
+
+    return sendCode(res, CODE.OK, {
+      video_id: video.id,
+      deleted_at: new Date().toISOString()
+    });
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
