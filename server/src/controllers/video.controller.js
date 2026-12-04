@@ -8,6 +8,7 @@ const { sendCode } = require('../utils/response');
 const { getLocalIpAddress } = require('../utils/network');
 
 const SIGN_SECRET = process.env.JWT_SECRET || 'multicam_secret_key_2026';
+const downloadedVideoIds = new Set();
 
 // Tạo chữ ký URL có thời hạn (mặc định 1 giờ = 3600 giây)
 function signUrlQuery(videoId, action, ttlSeconds = 3600) {
@@ -153,7 +154,7 @@ exports.getListVideos = async (req, res) => {
         device_id: deviceId,
         session_id: meta.sessionId,
         local_video_uid: meta.localVideoUid,
-        downloaded_by_controller: 0
+        downloaded_by_controller: downloadedVideoIds.has(v.id) ? 1 : 0
       };
     });
 
@@ -281,6 +282,62 @@ exports.getThumbnail = async (req, res) => {
     }
     res.setHeader('Content-Type', 'image/jpeg');
     fs.createReadStream(thumbPath).pipe(res);
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
+
+// 26. get_download_url — GET /videos/:video_id/download (CHỈ Controller gọi được)
+exports.getDownloadUrl = async (req, res) => {
+  try {
+    const { video_id } = req.params;
+    if (!video_id) return sendCode(res, CODE.PARAM_NOT_ENOUGH);
+
+    const video = await prisma.video.findUnique({ where: { id: video_id } });
+    if (!video || !fs.existsSync(video.filePath)) {
+      return sendCode(res, CODE.VIDEO_NOT_FOUND);
+    }
+
+    // Đánh dấu video này đã được Controller yêu cầu tải
+    downloadedVideoIds.add(video.id);
+
+    // Tính checksum SHA-256 của file
+    const fileBuffer = fs.readFileSync(video.filePath);
+    const checksumSha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+
+    // Link tải có thời hạn 10 phút (600 giây)
+    const ttlSeconds = 600;
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+    const downloadQuery = signUrlQuery(video.id, 'download', ttlSeconds);
+    const hostUrl = `http://${getLocalIpAddress()}:${process.env.PORT || 5000}`;
+
+    return sendCode(res, CODE.OK, {
+      download_url: `${hostUrl}/videos/${video.id}/download/file?${downloadQuery}`,
+      expires_at: expiresAt,
+      size: Number(video.fileSize),
+      checksum_sha256: checksumSha256
+    });
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
+
+// Endpoint tải file MP4 thực tế (kèm header attachment để trình duyệt/app lưu file về máy)
+exports.downloadFile = async (req, res) => {
+  try {
+    const { video_id } = req.params;
+    const { exp, sig } = req.query;
+
+    if (!verifySignedQuery(video_id, 'download', exp, sig)) {
+      return sendCode(res, CODE.UNAUTHORIZED, null, 'Link tải không hợp lệ hoặc đã hết hạn');
+    }
+
+    const video = await prisma.video.findUnique({ where: { id: video_id } });
+    if (!video || !fs.existsSync(video.filePath)) {
+      return sendCode(res, CODE.VIDEO_NOT_FOUND);
+    }
+
+    res.download(video.filePath, video.fileName);
   } catch (err) {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }

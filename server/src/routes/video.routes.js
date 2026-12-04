@@ -3,7 +3,7 @@ const multer = require('multer');
 const router = express.Router();
 const uploadController = require('../controllers/upload.controller');
 const videoController = require('../controllers/video.controller');
-const { authenticateToken } = require('../middlewares/auth.middleware');
+const { authenticateToken, requireController } = require('../middlewares/auth.middleware');
 
 // Dùng memoryStorage (tối đa 10MB/mảnh) để kiểm tra SHA-256 nhanh trước khi ghi đĩa
 const upload = multer({
@@ -27,6 +27,10 @@ router.post('/uploads/:upload_id/complete', authenticateToken, upload.single('th
 router.get('/:video_id/stream', videoController.streamVideo);
 router.get('/:video_id/thumbnail', videoController.getThumbnail);
 router.get('/:video_id', authenticateToken, videoController.getVideo);
+
+// 26. get_download_url (CHỈ Controller gọi được)
+router.get('/:video_id/download/file', videoController.downloadFile);
+router.get('/:video_id/download', authenticateToken, requireController, videoController.getDownloadUrl);
 
 // 24. get_list_videos
 router.get('/', authenticateToken, videoController.getListVideos);
