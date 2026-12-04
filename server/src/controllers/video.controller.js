@@ -1,7 +1,35 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const uploadStore = require('../utils/uploadStore');
 const prisma = require('../config/prisma');
 const CODE = require('../constants/responseCodes');
 const { sendCode } = require('../utils/response');
 const { getLocalIpAddress } = require('../utils/network');
+
+const SIGN_SECRET = process.env.JWT_SECRET || 'multicam_secret_key_2026';
+
+// Tạo chữ ký URL có thời hạn (mặc định 1 giờ = 3600 giây)
+function signUrlQuery(videoId, action, ttlSeconds = 3600) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const sig = crypto
+    .createHmac('sha256', SIGN_SECRET)
+    .update(`${videoId}:${action}:${exp}`)
+    .digest('hex')
+    .slice(0, 24);
+  return `exp=${exp}&sig=${sig}`;
+}
+
+function verifySignedQuery(videoId, action, exp, sig) {
+  if (!exp || !sig) return false;
+  if (Math.floor(Date.now() / 1000) > Number(exp)) return false;
+  const expected = crypto
+    .createHmac('sha256', SIGN_SECRET)
+    .update(`${videoId}:${action}:${exp}`)
+    .digest('hex')
+    .slice(0, 24);
+  return sig === expected;
+}
 
 // Hàm phụ trợ: Tách camera_name, session_id, local_video_uid từ chuẩn tên file
 function parseVideoMeta(video) {
@@ -133,6 +161,126 @@ exports.getListVideos = async (req, res) => {
       total,
       videos: formattedVideos
     });
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
+
+// 25. get_video — GET /videos/:video_id (Chi tiết video + URL có chữ ký)
+exports.getVideo = async (req, res) => {
+  try {
+    const { video_id } = req.params;
+    if (!video_id) return sendCode(res, CODE.PARAM_NOT_ENOUGH);
+
+    const video = await prisma.video.findUnique({
+      where: { id: video_id },
+      include: {
+        room: true,
+        uploader: {
+          include: {
+            deviceTokens: {
+              where: { isActive: true },
+              orderBy: { updatedAt: 'desc' },
+              take: 1
+            }
+          }
+        }
+      }
+    });
+
+    if (!video || !fs.existsSync(video.filePath)) {
+      return sendCode(res, CODE.VIDEO_NOT_FOUND);
+    }
+
+    // Remote chỉ được xem video do chính mình upload
+    if (req.user.role !== 'CONTROLLER' && video.uploaderId !== req.user.id) {
+      return sendCode(res, CODE.FORBIDDEN, null, 'Bạn không có quyền xem video này');
+    }
+
+    const meta = parseVideoMeta(video);
+    const rawDevId = video.uploader?.deviceTokens[0]?.id || '';
+    const deviceId = rawDevId.startsWith(`${video.uploaderId}_`)
+      ? rawDevId.replace(`${video.uploaderId}_`, '')
+      : rawDevId || 'unknown';
+
+    const hostUrl = `http://${getLocalIpAddress()}:${process.env.PORT || 5000}`;
+    const streamQuery = signUrlQuery(video.id, 'stream', 3600);
+    const thumbQuery = signUrlQuery(video.id, 'thumbnail', 3600);
+
+    return sendCode(res, CODE.OK, {
+      id: video.id,
+      name: meta.displayName,
+      url: `${hostUrl}/videos/${video.id}/stream?${streamQuery}`,
+      thumbnail_url: `${hostUrl}/videos/${video.id}/thumbnail?${thumbQuery}`,
+      duration_ms: (video.durationSec || 0) * 1000,
+      size: Number(video.fileSize),
+      resolution: '1920x1080',
+      codec: 'h264/aac',
+      created_at: video.uploadedAt.toISOString(),
+      camera_name: meta.cameraName,
+      device_id: deviceId,
+      session_id: meta.sessionId,
+      local_video_uid: meta.localVideoUid
+    });
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
+
+// Phát video trực tiếp trong app (Hỗ trợ tua video với HTTP 206 Partial Content)
+exports.streamVideo = async (req, res) => {
+  try {
+    const { video_id } = req.params;
+    const { exp, sig } = req.query;
+
+    if (!verifySignedQuery(video_id, 'stream', exp, sig)) {
+      return sendCode(res, CODE.UNAUTHORIZED, null, 'URL phát video không hợp lệ hoặc đã hết hạn');
+    }
+
+    const video = await prisma.video.findUnique({ where: { id: video_id } });
+    if (!video || !fs.existsSync(video.filePath)) {
+      return sendCode(res, CODE.VIDEO_NOT_FOUND);
+    }
+
+    const stat = fs.statSync(video.filePath);
+    const fileSize = stat.size;
+    const range = req.headers.range;
+
+    if (range) {
+      const parts = range.replace(/bytes=/, '').split('-');
+      const start = parseInt(parts[0], 10);
+      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+      const chunksize = (end - start) + 1;
+
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': chunksize,
+        'Content-Type': 'video/mp4'
+      });
+      fs.createReadStream(video.filePath, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, {
+        'Content-Length': fileSize,
+        'Content-Type': 'video/mp4'
+      });
+      fs.createReadStream(video.filePath).pipe(res);
+    }
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
+
+// Lấy ảnh bìa thumbnail (.jpg)
+exports.getThumbnail = async (req, res) => {
+  try {
+    const { video_id } = req.params;
+    const thumbPath = path.join(uploadStore.PATHS.THUMB_DIR, `${video_id}.jpg`);
+    if (!fs.existsSync(thumbPath)) {
+      return res.status(404).json({ code: '1018', message: 'Chưa có thumbnail', data: null });
+    }
+    res.setHeader('Content-Type', 'image/jpeg');
+    fs.createReadStream(thumbPath).pipe(res);
   } catch (err) {
     return sendCode(res, CODE.DB_ERROR, null, err.message);
   }

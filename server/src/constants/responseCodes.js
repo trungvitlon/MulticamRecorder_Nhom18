@@ -18,5 +18,6 @@ module.exports = {
 
   NO_ONLINE_DEVICE:    { http: 400, code: '1015', message: 'Không có máy Remote nào đang online để quay' },
   FILE_TOO_LARGE:      { http: 413, code: '1016', message: 'File vượt quá giới hạn tối đa 1 GB' },
-  UPLOAD_NOT_FOUND:    { http: 404, code: '1017', message: 'Phiên upload không tồn tại hoặc đã hết hạn' }
+  UPLOAD_NOT_FOUND:    { http: 404, code: '1017', message: 'Phiên upload không tồn tại hoặc đã hết hạn' },
+  VIDEO_NOT_FOUND:     { http: 404, code: '1018', message: 'Video không tồn tại hoặc đã bị xóa' }
 };

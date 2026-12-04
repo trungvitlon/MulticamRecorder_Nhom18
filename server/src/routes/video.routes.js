@@ -23,6 +23,11 @@ router.get('/uploads/:upload_id', authenticateToken, uploadController.getUploadS
 // 23. complete_upload (có thể gửi kèm optional thumbnail .jpg)
 router.post('/uploads/:upload_id/complete', authenticateToken, upload.single('thumbnail'), uploadController.completeUpload);
 
+// 25. get_video + stream + thumbnail
+router.get('/:video_id/stream', videoController.streamVideo);
+router.get('/:video_id/thumbnail', videoController.getThumbnail);
+router.get('/:video_id', authenticateToken, videoController.getVideo);
+
 // 24. get_list_videos
 router.get('/', authenticateToken, videoController.getListVideos);
 
