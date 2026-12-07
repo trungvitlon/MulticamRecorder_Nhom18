@@ -143,11 +143,17 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
     }
   }
 
-  void _connectSocket() {
+  Future<void> _connectSocket() async {
+    final accessToken = await TokenStorage.getAccessToken();
+    if (!mounted || accessToken == null || accessToken.isEmpty) return;
     _socket?.dispose();
     _socket = io.io(
       ApiConstants.baseUrl,
-      io.OptionBuilder().setTransports(['websocket']).disableAutoConnect().build(),
+      io.OptionBuilder()
+          .setTransports(['websocket'])
+          .setAuth({'token': accessToken})
+          .disableAutoConnect()
+          .build(),
     );
 
     _socket!.onConnect((_) {
@@ -160,7 +166,11 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
     });
 
     _socket!.on('HOST_INFO', (data) {
+      final previousHost = _hostSocketId;
       _hostSocketId = data['hostSocketId'];
+      if (_hostSocketId != null && _hostSocketId != previousHost && _isCamOn) {
+        _startWebRtcStream();
+      }
     });
 
     // Nhận lệnh đẩy tức thì (< 1 giây) qua Socket
@@ -200,6 +210,16 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
       }
     });
 
+    _socket!.on('SOCKET_ERROR', (data) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kênh điều khiển từ chối thao tác. Kiểm tra phiên đăng nhập và phòng.')),
+      );
+    });
+    _socket!.onConnectError((_) {
+      if (!mounted) return;
+      setState(() => _errorMsg = 'Không kết nối được kênh điều khiển. Hãy kiểm tra mạng hoặc đăng nhập lại.');
+    });
     _socket!.connect();
   }
 
@@ -267,6 +287,8 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
     final issuedAtStr = cmd['issued_at']?.toString();
 
     if (cmdId == null || type == null) return;
+    final targets = cmd['target_members'];
+    if (targets != null && (targets is! List || !targets.contains(_memberId))) return;
     if (_executedCommandIds.contains(cmdId)) return; // Chống trùng lặp
     
     // Bỏ qua lệnh cũ hơn 30 giây

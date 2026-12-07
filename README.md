@@ -14,7 +14,7 @@
   * `dio` + `flutter_secure_storage`: Giao tiếp REST API, lưu trữ Token bảo mật (Keystore/Keychain) và tự động `refresh_token` khi gặp mã lỗi `1004`.
   * `qr_flutter`: Tạo mã QR cho mã mời phòng 6 ký tự.
 * **Backend Server**: **Node.js + Express + Socket.IO** (Kiến trúc Modular MVC).
-* **Cơ sở dữ liệu**: **PostgreSQL Cloud (Neon.tech)** + **Prisma ORM v6** (7 bảng quan hệ có hỗ trợ `Cascade Delete`).
+* **Cơ sở dữ liệu**: **SQLite local** + **Prisma ORM v6** (7 bảng quan hệ có hỗ trợ `Cascade Delete`).
 * **Kiểm thử & Triển khai**: `node:test` (Automated API Testing), Backend trên **Render**, Web Controller trên **Vercel**.
 
 ---
@@ -24,7 +24,7 @@
 ```text
 MulticamRecorder/
 ├── server/                         # Backend Node.js + Express + Socket.IO + Prisma
-│   ├── prisma/schema.prisma        # Định nghĩa 7 bảng PostgreSQL
+│   ├── prisma/schema.prisma        # Định nghĩa 7 bảng SQLite
 │   ├── src/
 │   │   ├── config/                 # Kết nối PrismaClient
 │   │   ├── constants/              # Bảng mã response chuẩn ("1000", "1001"...)
@@ -87,12 +87,12 @@ npm install
 ```
 Tạo file `.env` trong `server/` với nội dung:
 ```env
-DATABASE_URL="postgresql://<user>:<password>@<host>/<db>?sslmode=require"
-JWT_SECRET="multicam_secret_key_2026"
+DATABASE_URL="file:./dev.db"
+JWT_SECRET="<chuoi-ngau-nhien-it-nhat-32-ky-tu>"
 REFRESH_SECRET="multicam_refresh_secret_2026"
 PORT=5000
 ```
-Đẩy cấu trúc bảng lên PostgreSQL và khởi chạy Server:
+Tạo cấu trúc bảng trên SQLite local mới và khởi chạy Server:
 ```bash
 npx prisma db push
 node --watch server.js
@@ -115,5 +115,26 @@ flutter run -d edge   # Hoặc flutter run để chạy trên điện thoại An
 ---
 
 ## 🔑 Tài khoản Demo mặc định
-* **Tài khoản Controller duy nhất**: `admin@multicam.com` / `control123`
+* **Tài khoản Controller duy nhất**: `admin@multicam.com` / xem phần seed hiện tại
 * **Tài khoản Remote**: Tự tạo mới trực tiếp tại màn hình **Đăng ký**.
+## Nhánh sửa kênh điều khiển
+
+Socket bắt buộc gửi JWT qua handshake auth.token. Token phải gắn device_id còn hoạt động; Controller/Remote được kiểm tra lại từ DB và quyền phòng được kiểm tra cho từng thao tác. Không sử dụng mã phòng để tự nhận vai trò Controller.
+
+API POST /auth/verify-code/check được bổ sung các trường tùy chọn device_id, device_type, device_name. Flutter mới gửi các trường này để token tự đăng nhập sau xác thực dùng được với socket. Với phiên cũ không có device_id, đăng nhập lại. Flutter và backend cần cập nhật cùng nhau.
+
+Chạy kiểm thử socket cô lập (không mở server.js, không truy cập DB thật):
+
+```bash
+cd server
+npm ci --ignore-scripts
+npm run test:socket
+```
+
+Kiểm thử dùng Socket.IO client thật và dữ liệu repository giả lập; dependency socket.io-client chỉ ở devDependencies. Đây không phải kết quả nghiệm thu camera/iOS. Không chạy API tests hiện có trên DB nhóm khi chưa chuẩn bị DB test riêng.
+
+Cấu hình DATABASE_URL local không được commit. Không chạy db push/reset trên DB có dữ liệu chưa sao lưu. README này hướng dẫn khởi tạo DB mới; nhánh sửa socket không thay schema hoặc chuyển dữ liệu.
+
+Giới hạn: chưa sửa mô hình một user nhiều camera, activation/session đầy đủ, bảng response code, pipeline quay, upload, thư viện hoặc độ chính xác đồng bộ. Khi access token socket hết hạn, kết nối bị đóng; tự refresh và reconnect sẽ cần tích hợp ở mốc tiếp theo. Không coi các endpoint hiện có là đã nghiệm thu đủ yêu cầu.
+
+Chi tiết bản sửa và giới hạn kiểm chứng: [Sửa quyền kênh điều khiển](docs/SOCKET_CONTROL_FIX.md).

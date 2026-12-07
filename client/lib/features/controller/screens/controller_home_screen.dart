@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../../core/constants/api_constants.dart';
+import '../../../core/storage/token_storage.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/screens/account_settings_screen.dart';
 import '../../room/services/room_service.dart';
@@ -163,11 +164,17 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
     _scheduleNextSync();
   }
 
-  void _connectSocket() {
+  Future<void> _connectSocket() async {
+    final accessToken = await TokenStorage.getAccessToken();
+    if (!mounted || accessToken == null || accessToken.isEmpty) return;
     _socket?.dispose();
     _socket = io.io(
       ApiConstants.baseUrl,
-      io.OptionBuilder().setTransports(['websocket']).disableAutoConnect().build(),
+      io.OptionBuilder()
+          .setTransports(['websocket'])
+          .setAuth({'token': accessToken})
+          .disableAutoConnect()
+          .build(),
     );
 
     _socket!.onConnect((_) {
@@ -213,6 +220,16 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
       }
     });
 
+    _socket!.on('SOCKET_ERROR', (data) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kênh điều khiển từ chối thao tác. Kiểm tra phiên đăng nhập và phòng.')),
+      );
+    });
+    _socket!.onConnectError((_) {
+      if (!mounted) return;
+      setState(() => _errorMsg = 'Không kết nối được kênh điều khiển. Hãy kiểm tra mạng hoặc đăng nhập lại.');
+    });
     _socket!.connect();
   }
 

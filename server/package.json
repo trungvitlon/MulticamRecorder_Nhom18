@@ -7,7 +7,8 @@
     "dev": "node --watch server.js",
     "start": "node server.js",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "postinstall": "prisma skills sync || exit 0"
+    "postinstall": "prisma skills sync || exit 0",
+    "test:socket": "node --test tests/socket.test.js"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +25,7 @@
     "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "prisma": "^6.19.3"
+    "prisma": "^6.19.3",
+    "socket.io-client": "4.8.4"
   }
 }

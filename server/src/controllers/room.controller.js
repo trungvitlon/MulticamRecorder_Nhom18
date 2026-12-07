@@ -1,3 +1,4 @@
+const { dispatchRecordingCommand } = require('../socket/recording-dispatch');
 const prisma = require('../config/prisma');
 const CODE = require('../constants/responseCodes');
 const { sendCode } = require('../utils/response');
@@ -457,7 +458,7 @@ exports.closeRoom = async (req, res) => {
       roomStateStore.setRoomRecordingSession(room_id, meta.sessionId, null);
 
       if (io) {
-        io.to(room.roomCode).emit('COMMAND_PUSH', stopCmd);
+        await dispatchRecordingCommand(io, room.roomCode, stopCmd);
       }
     }
 
@@ -686,7 +687,7 @@ exports.startRecording = async (req, res) => {
     // Đẩy tức thì qua Socket.IO (< 1 giây) cho các máy đang mở Socket
     const io = req.app.get('io');
     if (io) {
-      io.to(room.roomCode).emit('COMMAND_PUSH', commandObj);
+      await dispatchRecordingCommand(io, room.roomCode, commandObj);
     }
 
     const responseData = {
@@ -787,7 +788,7 @@ exports.stopRecording = async (req, res) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.to(room.roomCode).emit('COMMAND_PUSH', commandObj);
+      await dispatchRecordingCommand(io, room.roomCode, commandObj);
     }
 
     // 6. Trả về đúng format JSON yêu cầu

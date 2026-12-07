@@ -40,6 +40,9 @@ class AuthService {
     final res = await ApiClient.dio.post(ApiConstants.checkVerifyCode, data: {
       if (isEmail) 'email': target.trim() else 'phone': target.trim(),
       'code_verify': codeVerify.trim(),
+      'device_id': await TokenStorage.getOrCreateDeviceId(),
+      'device_type': TokenStorage.getDeviceType(),
+      'device_name': TokenStorage.getDefaultDeviceName(),
     });
     return Map<String, dynamic>.from(res.data);
   }

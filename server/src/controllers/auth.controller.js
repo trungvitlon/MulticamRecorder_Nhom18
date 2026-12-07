@@ -196,7 +196,12 @@ exports.getVerifyCode = async (req, res) => {
 // 3. check_verify_code — POST /auth/verify-code/check (Dùng kích hoạt tài khoản sau đăng ký)
 exports.checkVerifyCode = async (req, res) => {
   try {
-    const { email, phone, code_verify } = req.body;
+    const { email, phone, code_verify, device_id, device_type, device_name } = req.body;
+    const hasDevice = device_id !== undefined;
+    if (hasDevice && (typeof device_id !== 'string' || !device_id.trim() || device_id.length > 128 ||
+        ![1, 2, 4].includes(Number(device_type)) || typeof device_name !== 'string' || !device_name.trim())) {
+      return sendCode(res, CODE.PARAM_TYPE_INVALID);
+    }
 
     // 1. Kiểm tra thiếu tham số (chỉ nhận email/phone và code_verify)
     if ((!email && !phone) || !code_verify) {
@@ -239,9 +244,16 @@ exports.checkVerifyCode = async (req, res) => {
 
     // 6. Cấp luôn Access Token & Refresh Token để vào thẳng Trang chính Remote
     const user = record.user;
-    const payload = { id: user.id, email: user.email, role: user.role, fullName: user.fullName };
+        if (hasDevice) {
+      const recordId = `${user.id}_${device_id.trim()}`;
+      const deviceData = { platform: {1:'ANDROID',2:'IOS',4:'WEB'}[Number(device_type)], deviceName: device_name.trim(), isActive: true };
+      await prisma.deviceToken.upsert({ where: { id: recordId }, update: deviceData,
+        create: { id: recordId, userId: user.id, pushToken: 'pending_push_token', ...deviceData } });
+    }
+    const payload = { id: user.id, email: user.email, role: user.role, fullName: user.fullName,
+      ...(hasDevice ? { device_id: device_id.trim() } : {}) };
     const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '1h' });
-    const refreshToken = jwt.sign({ id: user.id }, REFRESH_SECRET, { expiresIn: '30d' });
+    const refreshToken = jwt.sign({ id: user.id, ...(hasDevice ? { device_id: device_id.trim() } : {}) }, REFRESH_SECRET, { expiresIn: '30d' });
 
     await prisma.user.update({
       where: { id: user.id },

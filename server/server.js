@@ -19,6 +19,9 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'] } });
 app.set('io', io); // Cho phép các REST API đẩy lệnh tức thì qua Socket.IO
 const PORT = process.env.PORT || 5000;
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  throw new Error('Configure JWT_SECRET with at least 32 characters before starting the server');
+}
 
 app.use(cors());
 app.use(express.json());
@@ -38,7 +41,7 @@ app.get('/api/status', (req, res) => {
 });
 
 // Khởi tạo Socket
-setupRoomSocket(io, PORT);
+setupRoomSocket(io);
 
 // Tự động tạo tài khoản Controller duy nhất
 async function seedController() {
