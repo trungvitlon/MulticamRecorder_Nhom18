@@ -1,3 +1,5 @@
+const roomStateStore = require('../utils/roomStateStore');
+
 module.exports = (io) => {
   // Lưu danh sách socket trong từng phòng theo inviteCode
   // { "8F2A1C": { hostSocketId: "...", remotes: [ { socketId, memberId, cameraName, isCamOn, batteryLevel, lens } ] } }
@@ -45,6 +47,7 @@ module.exports = (io) => {
       socket.roomCode = code;
       socket.isHost = false;
       socket.memberId = memberId;
+      roomStateStore.setMemberSocketOnline(memberId, true);
 
       // Báo cho Controller cập nhật Grid & Danh sách
       io.to(rooms[code].hostSocketId).emit('ROOM_REMOTES_SYNC', {
@@ -62,6 +65,7 @@ module.exports = (io) => {
       if (!code || !rooms[code]) return;
       const remote = rooms[code].remotes.find(r => r.socketId === socket.id);
       if (remote) {
+        roomStateStore.setMemberSocketOnline(remote.memberId, true);
         if (isCamOn !== undefined) remote.isCamOn = isCamOn;
         if (lens !== undefined) remote.lens = lens;
         io.to(rooms[code].hostSocketId).emit('ROOM_REMOTES_SYNC', {
@@ -84,12 +88,20 @@ module.exports = (io) => {
       if (!code || !rooms[code]) return;
 
       rooms[code].remotes = rooms[code].remotes.filter(r => r.socketId !== socket.id);
+      roomStateStore.setMemberSocketOnline(socket.memberId, false);
       socket.leave(code);
       socket.roomCode = null;
 
       io.to(rooms[code].hostSocketId).emit('ROOM_REMOTES_SYNC', {
         remotes: rooms[code].remotes
       });
+    });
+
+    // Controller bật/tắt camera xem trước cho toàn bộ Remote (khi chưa quay)
+    socket.on('HOST_TOGGLE_ALL_CAMS', ({ turnOn }) => {
+      const code = socket.roomCode;
+      if (!code || !rooms[code] || !socket.isHost) return;
+      io.to(code).emit('REMOTE_ALL_CAMS_CMD', { turnOn: Boolean(turnOn) });
     });
 
     // 5. Ngắt kết nối
@@ -99,6 +111,7 @@ module.exports = (io) => {
 
       if (!socket.isHost) {
         rooms[code].remotes = rooms[code].remotes.filter(r => r.socketId !== socket.id);
+        roomStateStore.setMemberSocketOnline(socket.memberId, false);
         io.to(rooms[code].hostSocketId).emit('ROOM_REMOTES_SYNC', {
           remotes: rooms[code].remotes
         });

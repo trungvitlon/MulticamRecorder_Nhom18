@@ -1,7 +1,7 @@
 class ApiConstants {
   // Đổi thành IP LAN máy tính của bạn khi chạy cùng điện thoại thật
-  static const String baseUrl = 'http://192.168.2.107:5000';
-  //static const String baseUrl = 'https://multicam-recorder-nhom18.onrender.com';
+  //static const String baseUrl = 'http://192.168.2.107:5000';
+  static const String baseUrl = 'https://multicam-recorder-nhom18.onrender.com';
 
   // Nhóm A — Xác thực & Tài khoản
   static const String signup = '/auth/signup';

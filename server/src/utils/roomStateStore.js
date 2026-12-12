@@ -2,6 +2,18 @@ const deviceTelemetryByUser = {}; // { user_id: { ...telemetry, updatedAt } }
 const roomCommands = {};          // { room_id: [ { command_id, type, payload, issued_at } ] }
 const roomMeta = {};              // { room_id: { revision: 1, startedAt: null, events: [] } }
 const processedClientCommands = {}; // { client_command_id: responseData }
+const onlineSocketMembers = new Set(); // { memberId }
+
+exports.setMemberSocketOnline = (memberId, isOnline) => {
+  if (!memberId) return;
+  if (isOnline) {
+    onlineSocketMembers.add(memberId);
+  } else {
+    onlineSocketMembers.delete(memberId);
+  }
+};
+
+exports.isMemberSocketOnline = (memberId) => Boolean(memberId && onlineSocketMembers.has(memberId));
 
 function ensureRoomMeta(roomId) {
   if (!roomMeta[roomId]) {

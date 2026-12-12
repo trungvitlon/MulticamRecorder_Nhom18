@@ -34,6 +34,9 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
   int _nextSyncSeconds = 3;
   bool _isAppInBackground = false;
   Timer? _syncTimer;
+  bool _allCamsOn = false;
+  Timer? _roomClockTimer;
+  int _roomElapsedSeconds = 0;
 
   io.Socket? _socket;
   List<dynamic> _remotes = [];
@@ -265,6 +268,31 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
     });
   }
 
+  void _startRoomClock() {
+    _roomClockTimer?.cancel();
+    setState(() => _roomElapsedSeconds = 0);
+    _roomClockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _roomElapsedSeconds++);
+    });
+  }
+
+  void _stopRoomClock() {
+    _roomClockTimer?.cancel();
+    if (mounted) setState(() => _roomElapsedSeconds = 0);
+  }
+
+  void _toggleAllRemoteCams() {
+    final nextState = !_allCamsOn;
+    setState(() => _allCamsOn = nextState);
+    _socket?.emit('HOST_TOGGLE_ALL_CAMS', {'turnOn': nextState});
+  }
+
+  String _formatRoomClock(int totalSec) {
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   // Bấm Bắt đầu / Dừng quay đồng bộ
   Future<void> _toggleRecording() async {
     if (_isActionBusy) return;
@@ -274,7 +302,11 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
       if (!_isRoomRecording) {
         final res = await RoomService.startRecording(roomId: _roomId);
         if (res['code'] == '1000') {
-          setState(() => _isRoomRecording = true);
+          setState(() {
+            _isRoomRecording = true;
+            _allCamsOn = true;
+          });
+          _startRoomClock();
           _performSyncRoom();
         } else if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -285,6 +317,7 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
         final res = await RoomService.stopRecording(roomId: _roomId);
         if (res['code'] == '1000') {
           setState(() => _isRoomRecording = false);
+          _stopRoomClock();
           _performSyncRoom();
           if (mounted) _showSummaryDialog(res['data']);
         } else if (mounted) {
@@ -419,6 +452,7 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _syncTimer?.cancel();
+    _roomClockTimer?.cancel();
     _searchCtrl.dispose();
     _socket?.dispose();
     for (final pc in _peerConnections.values) {
@@ -559,26 +593,132 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
                       ),
                     ),
 
-                    // 3. THANH ĐIỀU KHIỂN QUAY ĐỒNG BỘ Ở DƯỚI CÙNG
+                    // 3. THANH ĐIỀU KHIỂN PHÒNG THU TỐI GIẢN (STUDIO CONTROL DOCK)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       decoration: const BoxDecoration(
-                        color: HustColors.surface,
+                        color: HustColors.canvas,
                         border: Border(top: BorderSide(color: HustColors.border)),
                       ),
                       child: SafeArea(
                         top: false,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _isRoomRecording ? HustColors.recRed : HustColors.hustRed,
-                            minimumSize: const Size(double.infinity, 52),
-                          ),
-                          onPressed: _isActionBusy ? null : _toggleRecording,
-                          icon: Icon(_isRoomRecording ? Icons.stop_rounded : Icons.fiber_manual_record),
-                          label: Text(
-                            _isActionBusy
-                                ? 'ĐANG XỬ LÝ...'
-                                : (_isRoomRecording ? 'DỪNG QUAY TẤT CẢ' : 'BẮT ĐẦU QUAY TẤT CẢ'),
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: HustColors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: _isRoomRecording ? HustColors.recRed : HustColors.border,
+                                width: _isRoomRecording ? 1.5 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // 1. Đồng hồ đếm thời gian
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: HustColors.canvas,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.circle,
+                                        size: 10,
+                                        color: _isRoomRecording ? HustColors.recRed : HustColors.textSecondary,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _formatRoomClock(_roomElapsedSeconds),
+                                        style: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                          color: HustColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+
+                                // 2. Nút Bật/Tắt Cam tất cả (chưa quay)
+                                Tooltip(
+                                  message: _allCamsOn ? 'Tắt cam tất cả' : 'Bật cam tất cả (Xem trước)',
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: _isRoomRecording ? null : _toggleAllRemoteCams,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: _allCamsOn
+                                            ? HustColors.readyGreen.withValues(alpha: 0.18)
+                                            : HustColors.canvas,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: _allCamsOn ? HustColors.readyGreen : HustColors.border,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            _allCamsOn ? Icons.videocam : Icons.videocam_off_outlined,
+                                            size: 20,
+                                            color: _allCamsOn ? HustColors.readyGreen : HustColors.textPrimary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            _allCamsOn ? 'Cam Bật' : 'Bật Cam',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: _allCamsOn ? HustColors.readyGreen : HustColors.textPrimary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+
+                                // 3. Nút Bắt đầu Quay / Dừng Quay (Nút trung tâm)
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: _isActionBusy ? null : _toggleRecording,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                    decoration: BoxDecoration(
+                                      color: _isRoomRecording ? HustColors.recRed : HustColors.hustRed,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          _isRoomRecording ? Icons.stop_rounded : Icons.fiber_manual_record,
+                                          size: 20,
+                                          color: Colors.white,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          _isActionBusy
+                                              ? '...'
+                                              : (_isRoomRecording ? 'Dừng' : 'Quay'),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

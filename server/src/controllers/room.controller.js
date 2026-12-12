@@ -644,8 +644,8 @@ exports.startRecording = async (req, res) => {
       const lastSeenIso = telemetry?.updatedAt || p.joinedAt.toISOString();
       const diffSeconds = (nowMs - new Date(lastSeenIso).getTime()) / 1000;
 
-      // Coi như online nếu vừa gửi sync_device hoặc vừa join trong vòng 60 giây
-      if (diffSeconds <= 60) {
+      // Coi như online nếu đang giữ kết nối Socket.IO hoặc vừa gửi sync_device / join trong vòng 60 giây
+      if (roomStateStore.isMemberSocketOnline(p.id) || diffSeconds <= 60) {
         targets.push(p.id);
       } else {
         rejected.push({ member_id: p.id, reason: 'offline' });

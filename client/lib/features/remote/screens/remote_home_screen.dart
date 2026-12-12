@@ -50,6 +50,7 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
   RTCPeerConnection? _peerConnection;
   bool _isCamOn = false;
   bool _isFrontCam = false;
+  bool _isTogglingCam = false;
 
   // Đồng bộ định kỳ & Hàng đợi lệnh
   Timer? _syncTimer;
@@ -172,6 +173,17 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
     _socket!.on('COMMAND_PUSH', (cmd) {
       if (cmd is Map) {
         _processCommand(Map<String, dynamic>.from(cmd), DateTime.now().toUtc());
+      }
+    });
+
+    // Nhận lệnh bật/tắt camera xem trước từ Controller (chưa quay)
+    _socket!.on('REMOTE_ALL_CAMS_CMD', (data) async {
+      if (_recordingState == 'recording') return;
+      final wantOn = data['turnOn'] == true;
+      if (wantOn && !_isCamOn) {
+        await _toggleCamera();
+      } else if (!wantOn && _isCamOn) {
+        await _toggleCamera();
       }
     });
 
@@ -404,54 +416,63 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
 
   // Bật / Tắt Camera thật và truyền trực tiếp sang Controller
   Future<void> _toggleCamera() async {
-    if (_isCamOn) {
-      // TẮT CAMERA
-      _localStream?.getTracks().forEach((t) => t.stop());
-      await _localStream?.dispose();
-      _localStream = null;
-      _localRenderer.srcObject = null;
-      await _peerConnection?.close();
-      _peerConnection = null;
+    if (_isTogglingCam) return;
+    _isTogglingCam = true;
+    try {
+      if (_isCamOn) {
+        // TẮT CAMERA
+        _localStream?.getTracks().forEach((t) => t.stop());
+        await _localStream?.dispose();
+        _localStream = null;
+        _localRenderer.srcObject = null;
+        await _peerConnection?.close();
+        _peerConnection = null;
 
-      setState(() => _isCamOn = false);
-      _socket?.emit('REMOTE_CAM_STATE', {'isCamOn': false});
-    } else {
-      // BẬT CAMERA
-      try {
-        final constraints = {
-          'audio': false,
-          'video': {'facingMode': _isFrontCam ? 'user' : 'environment'}
-        };
-        _localStream = await navigator.mediaDevices.getUserMedia(constraints);
-        _localRenderer.srcObject = _localStream;
+        setState(() => _isCamOn = false);
+        _socket?.emit('REMOTE_CAM_STATE', {'isCamOn': false});
+      } else {
+        // BẬT CAMERA
+        try {
+          final constraints = {
+            'audio': false,
+            'video': {'facingMode': _isFrontCam ? 'user' : 'environment'}
+          };
+          _localStream = await navigator.mediaDevices.getUserMedia(constraints);
+          _localRenderer.srcObject = _localStream;
 
-        setState(() => _isCamOn = true);
-        _socket?.emit('REMOTE_CAM_STATE', {'isCamOn': true});
+          setState(() => _isCamOn = true);
+          _socket?.emit('REMOTE_CAM_STATE', {'isCamOn': true});
 
-        if (_hostSocketId != null) {
-          await _startWebRtcStream();
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Không thể mở camera: $e'), backgroundColor: HustColors.recRed),
-          );
+          if (_hostSocketId != null) {
+            await _startWebRtcStream();
+          }
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Không thể mở camera: $e'), backgroundColor: HustColors.recRed),
+            );
+          }
         }
       }
+    } finally {
+      _isTogglingCam = false;
     }
   }
 
   Future<void> _startWebRtcStream() async {
     await _peerConnection?.close();
     _peerConnection = await createPeerConnection({
+      'sdpSemantics': 'unified-plan',
       'iceServers': [
         {'urls': 'stun:stun.l.google.com:19302'}
       ]
     });
 
-    _localStream?.getTracks().forEach((track) {
-      _peerConnection!.addTrack(track, _localStream!);
-    });
+    if (_localStream != null) {
+      for (final track in _localStream!.getTracks()) {
+        await _peerConnection!.addTrack(track, _localStream!);
+      }
+    }
 
     _peerConnection!.onIceCandidate = (candidate) {
       if (candidate.candidate != null && _hostSocketId != null) {
