@@ -1,6 +1,6 @@
 class ApiConstants {
   // Đổi thành IP LAN máy tính của bạn khi chạy cùng điện thoại thật
-  static const String baseUrl = 'http://localhost:5000';
+  static const String baseUrl = 'http://192.168.2.107:5000';
   //static const String baseUrl = 'https://multicam-recorder-nhom18.onrender.com';
 
   // Nhóm A — Xác thực & Tài khoản
@@ -27,4 +27,16 @@ class ApiConstants {
   static String startRecording(String roomId) => '/rooms/$roomId/recording/start';
   static String stopRecording(String roomId) => '/rooms/$roomId/recording/stop';
   static String syncDevice(String deviceId) => '/devices/$deviceId/sync';
+
+  // Nhóm D — Tự động upload lên server
+  static const String initUpload = '/videos/uploads';
+  static String uploadChunk(String uploadId, int index) => '/videos/uploads/$uploadId/chunks/$index';
+  static String uploadStatus(String uploadId) => '/videos/uploads/$uploadId';
+  static String completeUpload(String uploadId) => '/videos/uploads/$uploadId/complete';
+
+  // Nhóm E — Thư viện video trên server
+  static const String videos = '/videos';
+  static String videoDetail(String videoId) => '/videos/$videoId';
+  static String videoDownload(String videoId) => '/videos/$videoId/download';
+  static const String videosBulkDelete = '/videos/bulk-delete';
 }

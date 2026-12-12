@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/screens/account_settings_screen.dart';
 import '../../room/services/room_service.dart';
 import '../widgets/meet_camera_grid.dart';
+import '../../videos/screens/video_gallery_screen.dart';
 
 class ControllerHomeScreen extends StatefulWidget {
   final VoidCallback onSignedOut;
@@ -458,6 +459,16 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
             ),
           ),
           IconButton(
+            icon: const Icon(Icons.video_library_outlined),
+            tooltip: 'Thư viện video',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const VideoGalleryScreen(isController: true)),
+              );
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.power_settings_new),
             tooltip: 'Đóng phòng',
             onPressed: _roomId.isEmpty ? null : _confirmCloseRoom,
@@ -648,7 +659,9 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
                     final isOnline = r['isOnline'] != false;
                     final isRecording = r['recordingState'] == 'recording';
                     final elapsedMs = int.tryParse(r['elapsedMs']?.toString() ?? '0') ?? 0;
-
+                    final uploadState = r['uploadState']?.toString() ?? 'none';
+                    final uploadPercent = int.tryParse(r['uploadPercent']?.toString() ?? '0') ?? 0;
+                    
                     return Opacity(
                       opacity: isOnline ? 1.0 : 0.45,
                       child: Container(
@@ -681,6 +694,20 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
                                       color: isRecording ? HustColors.recRed : HustColors.textSecondary,
                                     ),
                                   ),
+                                  if (uploadState == 'uploading') ...[
+                                    const SizedBox(height: 6),
+                                    Text('Đang upload: $uploadPercent%', style: const TextStyle(fontSize: 10, color: HustColors.amber)),
+                                    const SizedBox(height: 3),
+                                    LinearProgressIndicator(
+                                      value: uploadPercent / 100,
+                                      minHeight: 4,
+                                      color: HustColors.amber,
+                                      backgroundColor: HustColors.border,
+                                    ),
+                                  ] else if (uploadState == 'uploaded') ...[
+                                    const SizedBox(height: 2),
+                                    const Text('✓ Đã upload xong', style: TextStyle(fontSize: 10, color: HustColors.readyGreen)),
+                                  ],
                                 ],
                               ),
                             ),

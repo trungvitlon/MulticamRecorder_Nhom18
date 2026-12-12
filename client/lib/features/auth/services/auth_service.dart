@@ -98,8 +98,11 @@ class AuthService {
     return Map<String, dynamic>.from(res.data);
   }
 
-  static Future<Map<String, dynamic>> deleteAccount() async {
-    final res = await ApiClient.dio.delete(ApiConstants.deleteAccount);
+  static Future<Map<String, dynamic>> deleteAccount({required String password}) async {
+    final res = await ApiClient.dio.delete(
+      ApiConstants.deleteAccount,
+      data: {'password': password, 'confirm': true},
+    );
     return Map<String, dynamic>.from(res.data);
   }
 }

@@ -10,6 +10,8 @@ import '../../../core/storage/token_storage.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/screens/account_settings_screen.dart';
 import '../../room/services/room_service.dart';
+import '../../videos/services/upload_manager.dart';
+import '../../videos/screens/video_gallery_screen.dart';
 
 class RemoteHomeScreen extends StatefulWidget {
   final VoidCallback onSignedOut;
@@ -65,6 +67,9 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
   String? _currentLocalVideoUid;
   String? _savedFileName;
   MediaRecorder? _mediaRecorder;
+  String? _savedFilePath;
+  String _uploadState = 'none'; // none | uploading | uploaded | failed
+  int _uploadPercent = 0;
 
   @override
   void initState() {
@@ -223,6 +228,8 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
         recordingState: _recordingState,
         elapsedMs: _elapsedMs,
         localVideoUid: _currentLocalVideoUid,
+        uploadState: _uploadState,
+        uploadPercent: _uploadPercent,
         lastCommandId: _lastCommandId,
       );
 
@@ -326,6 +333,7 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
       try {
         final dir = await getApplicationDocumentsDirectory();
         final filePath = '${dir.path}/$_savedFileName';
+        _savedFilePath = filePath;
         _mediaRecorder = MediaRecorder();
         await _mediaRecorder!.start(filePath, videoTrack: _localStream!.getVideoTracks().first);
       } catch (_) {}
@@ -354,6 +362,33 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
         await _mediaRecorder!.stop();
       } catch (_) {}
       _mediaRecorder = null;
+    }
+
+    if (!kIsWeb && _savedFilePath != null && _savedFileName != null) {
+      final deviceId = await TokenStorage.getOrCreateDeviceId();
+      UploadManager.uploadRecordedVideo(
+        filePath: _savedFilePath!,
+        fileName: _savedFileName!,
+        metadata: {
+          'room_id': _roomId,
+          'local_video_uid': _currentLocalVideoUid ?? '',
+          'device_id': deviceId,
+          'camera_name': _myCameraName,
+          'session_id': _sessionId,
+          'recorded_at': DateTime.now().toUtc().toIso8601String(),
+          'duration_ms': _elapsedMs,
+          'resolution': '1920x1080',
+          'fps': '30',
+        },
+        onProgress: (state, percent, msg) {
+          if (mounted) {
+            setState(() {
+              _uploadState = state;
+              _uploadPercent = percent;
+            });
+          }
+        },
+      );
     }
 
     if (mounted) {
@@ -525,6 +560,22 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
       appBar: AppBar(
         title: const Text('REMOTE CAMERA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.video_library_outlined),
+            tooltip: 'Thư viện video của tôi',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => VideoGalleryScreen(
+                    isController: false,
+                    activeUploadState: _uploadState,
+                    activeUploadPercent: _uploadPercent,
+                  ),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.settings),
             onPressed: () {

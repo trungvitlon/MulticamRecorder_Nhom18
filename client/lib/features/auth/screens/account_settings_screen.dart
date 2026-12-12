@@ -51,16 +51,28 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     }
   }
 
-  // Xóa tài khoản vĩnh viễn (Xác nhận 2 bước chuẩn App Store / Google Play)
+  // Xóa tài khoản vĩnh viễn (Xác nhận 2 bước + nhập lại mật khẩu)
   void _confirmDeleteAccount() {
+    final passCtrl = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: HustColors.surface,
         title: const Text('Xóa tài khoản vĩnh viễn?', style: TextStyle(color: HustColors.recRed, fontWeight: FontWeight.bold)),
-        content: const Text(
-          'Hành động này KHÔNG THỂ HOÀN TÁC. Toàn bộ thông tin tài khoản và tất cả video bạn đã quay/upload sẽ bị xóa vĩnh viễn khỏi hệ thống.',
-          style: TextStyle(color: HustColors.textSecondary, height: 1.4),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Hành động này KHÔNG THỂ HOÀN TÁC. Toàn bộ thông tin tài khoản và tất cả video bạn đã quay/upload sẽ bị xóa vĩnh viễn khỏi hệ thống.',
+              style: TextStyle(color: HustColors.textSecondary, height: 1.4, fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: passCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Nhập mật khẩu để xác nhận'),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -73,10 +85,11 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               minimumSize: const Size(120, 42),
             ),
             onPressed: () async {
+              if (passCtrl.text.isEmpty) return;
               Navigator.pop(ctx);
               setState(() => _isLoading = true);
               try {
-                final res = await AuthService.deleteAccount();
+                final res = await AuthService.deleteAccount(password: passCtrl.text);
                 if (res['code'] == '1000') {
                   await TokenStorage.clearSession();
                   if (mounted) {
