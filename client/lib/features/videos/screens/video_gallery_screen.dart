@@ -153,7 +153,6 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
             final dir = await getApplicationDocumentsDirectory();
             await ApiClient.dio.download(url, '${dir.path}/$vid.mp4');
           } else {
-            // Trên Web Edge: Mở link có chữ ký -> Edge tự động tải file .mp4 vào thư mục Downloads
             await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
           }
           successCount++;
@@ -209,9 +208,191 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
     );
   }
 
-  String _formatSize(int bytes) {
+  String _formatSize(dynamic rawBytes) {
+    final bytes = int.tryParse(rawBytes?.toString() ?? '0') ?? 0;
+    final gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1) return '${gb.toStringAsFixed(1)} GB';
     final mb = bytes / (1024 * 1024);
-    return mb >= 1 ? '${mb.toStringAsFixed(1)} MB' : '${(bytes / 1024).toStringAsFixed(0)} KB';
+    if (mb >= 1) return '${mb.toStringAsFixed(0)} MB';
+    return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  }
+
+  String _formatDuration(dynamic rawMs) {
+    final totalSec = ((int.tryParse(rawMs?.toString() ?? '0') ?? 0) / 1000).round();
+    final hours = totalSec ~/ 3600;
+    final mins = (totalSec % 3600) ~/ 60;
+    final secs = totalSec % 60;
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+    }
+    return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+
+  String _formatDate(dynamic rawIso) {
+    final dt = DateTime.tryParse(rawIso?.toString() ?? '')?.toLocal();
+    if (dt == null) return '';
+    return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+  }
+
+  Widget _buildVideoCard(Map<String, dynamic> v) {
+    final vid = v['id'].toString();
+    final isSelected = _selectedIds.contains(vid);
+    final isDownloaded = v['downloaded_by_controller'] == 1;
+    final thumbUrl = (v['thumbnail_url'] ?? '').toString();
+    final durationText = _formatDuration(v['duration_ms']);
+    final dateText = _formatDate(v['created_at']);
+    final sizeText = _formatSize(v['size']);
+    final metaLine = dateText.isNotEmpty ? '$sizeText • $dateText' : sizeText;
+
+    return GestureDetector(
+      onLongPress: widget.isController && !_isSelectionMode
+          ? () {
+              setState(() {
+                _isSelectionMode = true;
+                _selectedIds.add(vid);
+              });
+            }
+          : null,
+      onTap: () {
+        if (_isSelectionMode) {
+          setState(() {
+            isSelected ? _selectedIds.remove(vid) : _selectedIds.add(vid);
+          });
+        } else {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => VideoPlayerScreen(videoId: vid, title: v['name'] ?? 'Phát video'),
+            ),
+          );
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isSelected ? HustColors.hustRed : HustColors.border,
+                  width: isSelected ? 2 : 1,
+                ),
+                color: Colors.black,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (thumbUrl.isNotEmpty)
+                      Image.network(
+                        thumbUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const Center(
+                          child: Icon(Icons.play_circle_fill, color: HustColors.textSecondary, size: 36),
+                        ),
+                      )
+                    else
+                      const Center(
+                        child: Icon(Icons.play_circle_fill, color: HustColors.textSecondary, size: 36),
+                      ),
+
+                    // Phủ tối nhẹ khi đang chọn để nổi bật vòng tròn chọn
+                    if (_isSelectionMode && !isSelected)
+                      Container(color: Colors.black.withValues(alpha: 0.25)),
+
+                    // Vòng tròn chọn ở góc trên trái
+                    if (_isSelectionMode)
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected ? HustColors.hustRed : Colors.black.withValues(alpha: 0.55),
+                            border: Border.all(
+                              color: isSelected ? HustColors.hustRed : Colors.white,
+                              width: 1.8,
+                            ),
+                          ),
+                          child: isSelected
+                              ? const Icon(Icons.check, color: Colors.white, size: 14)
+                              : null,
+                        ),
+                      ),
+
+                    // Huy hiệu đám mây ở góc trên phải
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isDownloaded ? HustColors.readyGreen : HustColors.hustRed,
+                        ),
+                        child: Icon(
+                          isDownloaded ? Icons.cloud_done : Icons.cloud_upload,
+                          color: Colors.white,
+                          size: 14,
+                        ),
+                      ),
+                    ),
+
+                    // Thời lượng ở góc dưới phải
+                    Positioned(
+                      right: 6,
+                      bottom: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.78),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          durationText,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            (v['name'] ?? vid).toString(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: HustColors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            metaLine,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: HustColors.textSecondary,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -224,39 +405,34 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: widget.isController ? HustColors.hustRed : HustColors.surface,
+        centerTitle: true,
+        backgroundColor: HustColors.surface,
         title: Text(
-          _isSelectionMode ? 'Đã chọn ${_selectedIds.length}' : 'THƯ VIỆN VIDEO ($_total)',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          _isSelectionMode ? 'Đã chọn ${_selectedIds.length}' : 'Video đã quay',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
         actions: [
-          // Chỉ Controller mới có nút chọn nhiều, tải xuống và xóa
-          if (widget.isController && _videos.isNotEmpty) ...[
-            if (_isSelectionMode) ...[
-              IconButton(
-                icon: const Icon(Icons.download),
-                tooltip: 'Tải các clip đã chọn',
-                onPressed: _selectedIds.isEmpty ? null : () => _downloadSelectedQueue(_selectedIds.toList()),
+          if (widget.isController && _videos.isNotEmpty)
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  if (_isSelectionMode) {
+                    _isSelectionMode = false;
+                    _selectedIds.clear();
+                  } else {
+                    _isSelectionMode = true;
+                  }
+                });
+              },
+              child: Text(
+                _isSelectionMode ? 'Huỷ' : 'Chọn',
+                style: TextStyle(
+                  color: _isSelectionMode ? HustColors.textSecondary : HustColors.hustRed,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: 'Xóa các clip đã chọn',
-                onPressed: _selectedIds.isEmpty ? null : () => _confirmDelete(_selectedIds.toList()),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(() {
-                  _isSelectionMode = false;
-                  _selectedIds.clear();
-                }),
-              ),
-            ] else
-              IconButton(
-                icon: const Icon(Icons.checklist),
-                tooltip: 'Chọn nhiều clip',
-                onPressed: () => setState(() => _isSelectionMode = true),
-              ),
-          ],
+            ),
         ],
       ),
       body: Column(
@@ -311,91 +487,93 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
                     : RefreshIndicator(
                         color: HustColors.hustRed,
                         onRefresh: () => _fetchVideos(refresh: true),
-                        child: ListView.builder(
+                        child: GridView.builder(
                           controller: _scrollCtrl,
                           padding: const EdgeInsets.all(14),
+                          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 260,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 16,
+                            childAspectRatio: 1.05,
+                          ),
                           itemCount: _videos.length + (_isLoadingMore ? 1 : 0),
                           itemBuilder: (context, index) {
                             if (index == _videos.length) {
-                              return const Padding(
-                                padding: EdgeInsets.all(16),
-                                child: Center(child: CircularProgressIndicator(color: HustColors.hustRed)),
-                              );
+                              return const Center(child: CircularProgressIndicator(color: HustColors.hustRed));
                             }
-
-                            final v = _videos[index];
-                            final vid = v['id'].toString();
-                            final isSelected = _selectedIds.contains(vid);
-
-                            return Card(
-                              color: HustColors.surface,
-                              margin: const EdgeInsets.only(bottom: 10),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                side: BorderSide(color: isSelected ? HustColors.hustRed : HustColors.border),
-                              ),
-                              child: ListTile(
-                                contentPadding: const EdgeInsets.all(10),
-                                leading: _isSelectionMode
-                                    ? Checkbox(
-                                        value: isSelected,
-                                        activeColor: HustColors.hustRed,
-                                        onChanged: (val) => setState(() {
-                                          val == true ? _selectedIds.add(vid) : _selectedIds.remove(vid);
-                                        }),
-                                      )
-                                    : Container(
-                                        width: 64,
-                                        height: 48,
-                                        decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(8)),
-                                        child: const Icon(Icons.play_circle_fill, color: HustColors.hustRed),
-                                      ),
-                                title: Text(v['name'] ?? vid, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                subtitle: Text(
-                                  'Phiên: ${v['session_id']} • ${v['camera_name']} • ${_formatSize(v['size'] ?? 0)}',
-                                  style: const TextStyle(color: HustColors.textSecondary, fontSize: 12),
-                                ),
-                                // Chỉ Controller mới hiện nút Tải và Xóa từng clip
-                                trailing: (widget.isController && !_isSelectionMode)
-                                    ? Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            icon: Icon(
-                                              Icons.download_rounded,
-                                              color: v['downloaded_by_controller'] == 1 ? HustColors.readyGreen : HustColors.textPrimary,
-                                            ),
-                                            onPressed: () => _downloadSelectedQueue([vid]),
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(Icons.delete_outline, color: HustColors.recRed),
-                                            onPressed: () => _confirmDelete([vid]),
-                                          ),
-                                        ],
-                                      )
-                                    : null,
-                                onTap: () {
-                                  if (_isSelectionMode) {
-                                    setState(() {
-                                      isSelected ? _selectedIds.remove(vid) : _selectedIds.add(vid);
-                                    });
-                                  } else {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => VideoPlayerScreen(videoId: vid, title: v['name'] ?? 'Phát video'),
-                                      ),
-                                    );
-                                  }
-                                },
-                              ),
-                            );
+                            return _buildVideoCard(_videos[index]);
                           },
                         ),
                       ),
           ),
         ],
       ),
+      bottomNavigationBar: (widget.isController && _isSelectionMode)
+          ? Container(
+              decoration: const BoxDecoration(
+                color: HustColors.surface,
+                border: Border(top: BorderSide(color: HustColors.border)),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      InkWell(
+                        onTap: _selectedIds.isEmpty ? null : () => _downloadSelectedQueue(_selectedIds.toList()),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.download_outlined,
+                                color: _selectedIds.isEmpty ? HustColors.textSecondary : HustColors.textPrimary,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Lưu về máy',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: _selectedIds.isEmpty ? HustColors.textSecondary : HustColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: _selectedIds.isEmpty ? null : () => _confirmDelete(_selectedIds.toList()),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.delete_outline,
+                                color: _selectedIds.isEmpty ? HustColors.textSecondary : HustColors.recRed,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Xoá',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: _selectedIds.isEmpty ? HustColors.textSecondary : HustColors.recRed,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : null,
     );
   }
 }

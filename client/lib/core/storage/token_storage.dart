@@ -11,6 +11,10 @@ class TokenStorage {
   static const _kUserId = 'user_id';
   static const _kUserName = 'user_name';
   static const _kUserEmail = 'user_email';
+  static const _kUsername = 'user_username';
+  static const _kUserPhone = 'user_phone';
+  static const _kCustomDeviceName = 'custom_device_name';
+  static const _kResolution = 'video_resolution';
   static const _kDeviceId = 'device_id';
 
   // Lấy hoặc tự sinh device_id cố định cho máy ở lần mở đầu tiên
@@ -45,6 +49,8 @@ class TokenStorage {
     required String userId,
     String? userName,
     String? userEmail,
+    String? username,
+    String? userPhone,
   }) async {
     await _storage.write(key: _kAccessToken, value: accessToken);
     await _storage.write(key: _kRefreshToken, value: refreshToken);
@@ -52,6 +58,8 @@ class TokenStorage {
     await _storage.write(key: _kUserId, value: userId);
     if (userName != null) await _storage.write(key: _kUserName, value: userName);
     if (userEmail != null) await _storage.write(key: _kUserEmail, value: userEmail);
+    if (username != null) await _storage.write(key: _kUsername, value: username);
+    if (userPhone != null) await _storage.write(key: _kUserPhone, value: userPhone);
   }
 
   static Future<String?> getAccessToken() => _storage.read(key: _kAccessToken);
@@ -60,8 +68,19 @@ class TokenStorage {
   static Future<String?> getUserId() => _storage.read(key: _kUserId);
   static Future<String?> getUserName() => _storage.read(key: _kUserName);
   static Future<String?> getUserEmail() => _storage.read(key: _kUserEmail);
+  static Future<String?> getUsername() => _storage.read(key: _kUsername);
+  static Future<String?> getUserPhone() => _storage.read(key: _kUserPhone);
+  static Future<String?> getCustomDeviceName() => _storage.read(key: _kCustomDeviceName);
+  static Future<String?> getResolution() => _storage.read(key: _kResolution);
 
-  // Xóa phiên đăng nhập (vẫn giữ lại device_id của máy)
+  static Future<void> saveUserName(String value) => _storage.write(key: _kUserName, value: value);
+  static Future<void> saveUserEmail(String value) => _storage.write(key: _kUserEmail, value: value);
+  static Future<void> saveUsername(String value) => _storage.write(key: _kUsername, value: value);
+  static Future<void> saveUserPhone(String value) => _storage.write(key: _kUserPhone, value: value);
+  static Future<void> saveCustomDeviceName(String value) => _storage.write(key: _kCustomDeviceName, value: value);
+  static Future<void> saveResolution(String value) => _storage.write(key: _kResolution, value: value);
+
+  // Xóa phiên đăng nhập (vẫn giữ lại device_id và cài đặt máy)
   static Future<void> clearSession() async {
     await _storage.delete(key: _kAccessToken);
     await _storage.delete(key: _kRefreshToken);
@@ -69,5 +88,7 @@ class TokenStorage {
     await _storage.delete(key: _kUserId);
     await _storage.delete(key: _kUserName);
     await _storage.delete(key: _kUserEmail);
+    await _storage.delete(key: _kUsername);
+    await _storage.delete(key: _kUserPhone);
   }
 }

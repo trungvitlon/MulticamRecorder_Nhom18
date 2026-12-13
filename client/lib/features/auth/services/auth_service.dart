@@ -4,17 +4,19 @@ import '../../../core/storage/token_storage.dart';
 
 class AuthService {
   static Future<Map<String, dynamic>> signup({
-    required String firstName,
-    required String lastName,
-    required String email,
+    required String fullName,
+    required String username,
     required String phone,
+    String email = '',
+    String dateOfBirth = '',
     required String password,
   }) async {
     final res = await ApiClient.dio.post(ApiConstants.signup, data: {
-      'first_name': firstName.trim(),
-      'last_name': lastName.trim(),
-      'email': email.trim(),
+      'full_name': fullName.trim(),
+      'username': username.trim().toLowerCase(),
       'phone': phone.trim(),
+      if (email.trim().isNotEmpty) 'email': email.trim(),
+      if (dateOfBirth.trim().isNotEmpty) 'date_of_birth': dateOfBirth.trim(),
       'password': password,
     });
     return Map<String, dynamic>.from(res.data);
@@ -94,6 +96,34 @@ class AuthService {
     final deviceId = await TokenStorage.getOrCreateDeviceId();
     final res = await ApiClient.dio.post(ApiConstants.logout, data: {
       'device_id': deviceId,
+    });
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  static Future<Map<String, dynamic>> getProfile() async {
+    final deviceId = await TokenStorage.getOrCreateDeviceId();
+    final res = await ApiClient.dio.get(
+      ApiConstants.deleteAccount,
+      queryParameters: {'device_id': deviceId},
+    );
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  static Future<Map<String, dynamic>> updateProfile({
+    String? fullName,
+    String? username,
+    String? phone,
+    String? email,
+    String? deviceName,
+  }) async {
+    final deviceId = deviceName != null ? await TokenStorage.getOrCreateDeviceId() : null;
+    final res = await ApiClient.dio.put(ApiConstants.deleteAccount, data: {
+      if (fullName != null) 'full_name': fullName.trim(),
+      if (username != null) 'username': username.trim().toLowerCase(),
+      if (phone != null) 'phone': phone.trim(),
+      if (email != null) 'email': email.trim(),
+      if (deviceName != null) 'device_id': deviceId,
+      if (deviceName != null) 'device_name': deviceName.trim(),
     });
     return Map<String, dynamic>.from(res.data);
   }

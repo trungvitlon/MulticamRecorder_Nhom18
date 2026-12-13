@@ -11,8 +11,10 @@ datasource db {
 model User {
   id           String   @id @default(uuid())
   fullName     String   @map("full_name")
+  username     String?  @unique
   email        String?  @unique
   phoneNumber  String?  @unique @map("phone_number")
+  dateOfBirth  String?  @map("date_of_birth")
   passwordHash String   @map("password_hash")
   role         String   @default("REMOTE") // 'CONTROLLER' hoặc 'REMOTE'
   authToken    String?  @map("auth_token")

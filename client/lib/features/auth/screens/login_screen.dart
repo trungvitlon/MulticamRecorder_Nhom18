@@ -27,7 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final password = _passwordCtrl.text;
 
     if (target.isEmpty || password.isEmpty) {
-      setState(() => _errorMsg = 'Vui lòng nhập đầy đủ Email/SĐT và mật khẩu');
+      setState(() => _errorMsg = 'Vui lòng nhập đầy đủ Tên đăng nhập và mật khẩu');
       return;
     }
 
@@ -48,8 +48,10 @@ class _LoginScreenState extends State<LoginScreen> {
           refreshToken: data['refresh_token'],
           role: role,
           userId: user['id'],
-          userName: '${user['first_name']} ${user['last_name']}'.trim(),
-          userEmail: user['email'],
+          userName: (user['full_name'] ?? '${user['first_name'] ?? ''} ${user['last_name'] ?? ''}').toString().trim(),
+          userEmail: (user['email'] ?? '').toString(),
+          username: (user['username'] ?? '').toString(),
+          userPhone: (user['phone'] ?? '').toString(),
         );
 
         if (mounted) widget.onLoginSuccess(role);
@@ -97,13 +99,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                   ],
 
-                  const Text('Email hoặc Số điện thoại', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  const Text('Tên đăng nhập / SĐT / Email', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _targetCtrl,
-                    keyboardType: TextInputType.emailAddress,
+                    keyboardType: TextInputType.text,
                     decoration: const InputDecoration(
-                      hintText: 'VD: an.nguyen@gmail.com hoặc 0912345678',
+                      hintText: 'VD: nguyenvana, 0912345678 hoặc email',
                       prefixIcon: Icon(Icons.person_outline, color: HustColors.textSecondary),
                     ),
                   ),
