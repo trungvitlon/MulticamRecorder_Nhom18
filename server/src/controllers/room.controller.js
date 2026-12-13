@@ -543,7 +543,7 @@ exports.syncRoom = async (req, res) => {
       const telemetry = roomStateStore.getTelemetryByUserId(p.userId);
       const lastSeenIso = telemetry?.updatedAt || p.joinedAt.toISOString();
       const diffSeconds = (nowMs - new Date(lastSeenIso).getTime()) / 1000;
-      const isOnline = diffSeconds <= 15 ? '1' : '0';
+      const isOnline = (roomStateStore.isMemberSocketOnline(p.id) || diffSeconds <= 15) ? '1' : '0';
 
       return {
         member_id: p.id,
