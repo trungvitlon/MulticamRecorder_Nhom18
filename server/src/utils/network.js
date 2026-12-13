@@ -19,6 +19,19 @@ exports.getLocalIpAddress = () => {
   return 'localhost';
 };
 
+exports.getPublicBaseUrl = (req) => {
+  if (process.env.PUBLIC_URL) {
+    return process.env.PUBLIC_URL.replace(/\/+$/, '');
+  }
+  const forwardedProto = req?.headers?.['x-forwarded-proto'];
+  const proto = forwardedProto ? forwardedProto.split(',')[0].trim() : (req?.protocol || 'http');
+  const host = req?.headers?.['x-forwarded-host'] || req?.get?.('host');
+  if (host) {
+    return `${proto}://${host}`;
+  }
+  return `http://${exports.getLocalIpAddress()}:${process.env.PORT || 5000}`;
+};
+
 exports.generateRoomCode = () => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';

@@ -5,7 +5,7 @@ const uploadStore = require('../utils/uploadStore');
 const prisma = require('../config/prisma');
 const CODE = require('../constants/responseCodes');
 const { sendCode } = require('../utils/response');
-const { getLocalIpAddress } = require('../utils/network');
+const { getPublicBaseUrl } = require('../utils/network');
 
 const SIGN_SECRET = process.env.JWT_SECRET || 'multicam_secret_key_2026';
 const downloadedVideoIds = new Set();
@@ -133,7 +133,7 @@ exports.getListVideos = async (req, res) => {
       })
     ]);
 
-    const hostUrl = `http://${getLocalIpAddress()}:${process.env.PORT || 5000}`;
+    const hostUrl = getPublicBaseUrl(req);
 
     // 3. Format đúng JSON yêu cầu
     const formattedVideos = videos.map((v) => {
@@ -204,7 +204,7 @@ exports.getVideo = async (req, res) => {
       ? rawDevId.replace(`${video.uploaderId}_`, '')
       : rawDevId || 'unknown';
 
-    const hostUrl = `http://${getLocalIpAddress()}:${process.env.PORT || 5000}`;
+    const hostUrl = getPublicBaseUrl(req);
     const streamQuery = signUrlQuery(video.id, 'stream', 3600);
     const thumbQuery = signUrlQuery(video.id, 'thumbnail', 3600);
 
@@ -309,7 +309,7 @@ exports.getDownloadUrl = async (req, res) => {
     const ttlSeconds = 600;
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
     const downloadQuery = signUrlQuery(video.id, 'download', ttlSeconds);
-    const hostUrl = `http://${getLocalIpAddress()}:${process.env.PORT || 5000}`;
+    const hostUrl = getPublicBaseUrl(req);
 
     return sendCode(res, CODE.OK, {
       download_url: `${hostUrl}/videos/${video.id}/download/file?${downloadQuery}`,

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const roomStateStore = require('../utils/roomStateStore');
-const { getLocalIpAddress } = require('../utils/network');
+const { getPublicBaseUrl } = require('../utils/network');
 const crypto = require('crypto');
 const prisma = require('../config/prisma');
 const CODE = require('../constants/responseCodes');
@@ -339,7 +339,7 @@ exports.completeUpload = async (req, res) => {
       roomStateStore.bumpRoomRevision(validRoomId);
     }
 
-    const hostUrl = `http://${getLocalIpAddress()}:${process.env.PORT || 5000}`;
+    const hostUrl = getPublicBaseUrl(req);
 
     return sendCode(res, CODE.OK, {
       video_id: savedVideo.id,
