@@ -77,7 +77,25 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _cameraNameCtrl.text = TokenStorage.getDefaultDeviceName();
+    _loadSavedDeviceName();
     _localRenderer.initialize();
+  }
+
+  Future<void> _loadSavedDeviceName() async {
+    final customName = await TokenStorage.getCustomDeviceName();
+    if (customName == null || customName.trim().isEmpty || !mounted) return;
+    final trimmed = customName.trim();
+    if (_isJoined) {
+      if (trimmed != _myCameraName) {
+        setState(() {
+          _myCameraName = trimmed;
+          _cameraNameCtrl.text = trimmed;
+        });
+        _socket?.emit('REMOTE_RENAME', {'cameraName': trimmed});
+      }
+    } else {
+      setState(() => _cameraNameCtrl.text = trimmed);
+    }
   }
 
   // Tạm dừng sync khi ứng dụng vào nền, chạy lại khi quay lại app
@@ -599,11 +617,12 @@ class _RemoteHomeScreenState extends State<RemoteHomeScreen> with WidgetsBinding
           ),
           IconButton(
             icon: const Icon(Icons.settings),
-            onPressed: () {
-              Navigator.push(
+            onPressed: () async {
+              await Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => AccountSettingsScreen(onSignedOut: widget.onSignedOut)),
               );
+              await _loadSavedDeviceName();
             },
           ),
         ],

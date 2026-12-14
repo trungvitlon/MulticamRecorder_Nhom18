@@ -74,6 +74,21 @@ module.exports = (io) => {
       }
     });
 
+    // 3b. Remote đổi tên thiết bị khi đang ở trong phòng
+    socket.on('REMOTE_RENAME', ({ cameraName }) => {
+      const code = socket.roomCode;
+      if (!code || !rooms[code] || !cameraName) return;
+      const cleanName = String(cameraName).trim();
+      if (!cleanName) return;
+      const remote = rooms[code].remotes.find(r => r.socketId === socket.id);
+      if (remote) {
+        remote.cameraName = cleanName;
+        io.to(rooms[code].hostSocketId).emit('ROOM_REMOTES_SYNC', {
+          remotes: rooms[code].remotes
+        });
+      }
+    });
+
     // 4. Chuyển tiếp tín hiệu WebRTC (Offer / Answer / ICE Candidate) giữa Remote <-> Controller
     socket.on('WEBRTC_SIGNAL', ({ targetSocketId, signal }) => {
       io.to(targetSocketId).emit('WEBRTC_SIGNAL', {

@@ -766,6 +766,12 @@ exports.updateProfile = async (req, res) => {
         });
         savedDeviceName = devRecord.deviceName;
       }
+
+      // Cập nhật luôn tên hiển thị trong phòng quay nếu thiết bị đang tham gia phòng
+      await prisma.roomParticipant.updateMany({
+        where: { userId: req.user.id, status: { in: ['READY', 'RECORDING'] } },
+        data: { cameraLabel: cleanDeviceName }
+      });
     }
 
     const updated = Object.keys(updateData).length > 0
