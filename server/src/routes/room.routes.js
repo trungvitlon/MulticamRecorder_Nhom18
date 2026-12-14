@@ -3,6 +3,9 @@ const router = express.Router();
 const roomController = require('../controllers/room.controller');
 const { authenticateToken, requireController } = require('../middlewares/auth.middleware');
 
+// Controller lấy lịch sử các phòng đã tạo
+router.get('/', authenticateToken, requireController, roomController.getRoomsHistory);
+
 // Chỉ Controller tạo được phòng
 router.post('/', authenticateToken, requireController, roomController.createRoom);
 

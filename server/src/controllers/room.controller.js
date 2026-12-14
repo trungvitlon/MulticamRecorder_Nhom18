@@ -5,6 +5,37 @@ const { generateRoomCode, getLocalIpAddress } = require('../utils/network');
 const roomStateStore = require('../utils/roomStateStore');
 const crypto = require('crypto');
 
+// Lấy lịch sử tất cả phòng quay của Controller — GET /rooms
+exports.getRoomsHistory = async (req, res) => {
+  try {
+    const rooms = await prisma.room.findMany({
+      where: { controllerId: req.user.id },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        _count: {
+          select: {
+            participants: true,
+            videos: true
+          }
+        }
+      }
+    });
+
+    const formatted = rooms.map((r) => ({
+      room_id: r.id,
+      invite_code: r.roomCode,
+      status: r.status.toLowerCase(),
+      created_at: r.createdAt.toISOString(),
+      participant_count: r._count.participants,
+      video_count: r._count.videos
+    }));
+
+    return sendCode(res, CODE.OK, { rooms: formatted });
+  } catch (err) {
+    return sendCode(res, CODE.DB_ERROR, null, err.message);
+  }
+};
+
 // 10. create_room — POST /rooms (Chỉ Controller gọi được)
 exports.createRoom = async (req, res) => {
   try {

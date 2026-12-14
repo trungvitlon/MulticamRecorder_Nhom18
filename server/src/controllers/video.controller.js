@@ -66,7 +66,7 @@ exports.getListVideos = async (req, res) => {
   try {
     const indexParam = req.query.index ?? '0';
     const countParam = req.query.count ?? '20';
-    const { session_id, device_id, sort = 'created_at_desc' } = req.query;
+    const { session_id, device_id, room_id, sort = 'created_at_desc' } = req.query;
 
     const indexNum = Number(indexParam);
     const countNum = Number(countParam);
@@ -97,6 +97,11 @@ exports.getListVideos = async (req, res) => {
     // Lọc theo session_id nếu có (tìm theo tên file hoặc mã phòng)
     if (session_id) {
       whereCondition.fileName = { contains: String(session_id).trim() };
+    }
+
+    // Lọc theo room_id nếu xem thư viện riêng của 1 phòng trong Dashboard
+    if (room_id) {
+      whereCondition.roomId = String(room_id).trim();
     }
 
     // Lọc theo device_id nếu có
