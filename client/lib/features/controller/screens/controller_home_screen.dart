@@ -13,8 +13,13 @@ import '../../videos/screens/video_gallery_screen.dart';
 
 class ControllerHomeScreen extends StatefulWidget {
   final VoidCallback onSignedOut;
+  final bool allowBackToDashboard;
 
-  const ControllerHomeScreen({super.key, required this.onSignedOut});
+  const ControllerHomeScreen({
+    super.key,
+    required this.onSignedOut,
+    this.allowBackToDashboard = false,
+  });
 
   @override
   State<ControllerHomeScreen> createState() => _ControllerHomeScreenState();
@@ -425,9 +430,13 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
               _syncTimer?.cancel();
               await RoomService.closeRoom(roomId: _roomId);
               _remotes.clear();
-              await _loadOrCreateRoom(); // Tạo phòng mới sẵn sàng cho phiên sau
+              if (widget.allowBackToDashboard && mounted) {
+                Navigator.pop(context, true);
+              } else {
+                await _loadOrCreateRoom(); // Tạo phòng mới sẵn sàng cho phiên sau
+              }
             },
-            child: const Text('Đóng & Tạo mới'),
+            child: Text(widget.allowBackToDashboard ? 'Đóng phòng' : 'Đóng & Tạo mới'),
           ),
         ],
       ),
@@ -473,6 +482,13 @@ class _ControllerHomeScreenState extends State<ControllerHomeScreen> with Widget
     return Scaffold(
       appBar: AppBar(
         backgroundColor: HustColors.hustRed,
+        leading: widget.allowBackToDashboard
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'Quay về Dashboard',
+                onPressed: () => Navigator.pop(context, true),
+              )
+            : null,
         title: Text('PHÒNG: $_inviteCode', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         actions: [
           IconButton(

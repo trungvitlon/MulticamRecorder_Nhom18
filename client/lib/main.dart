@@ -3,7 +3,7 @@ import 'core/network/api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/screens/login_screen.dart';
-import 'features/controller/screens/controller_home_screen.dart';
+import 'features/controller/screens/controller_dashboard_screen.dart';
 import 'features/remote/screens/remote_home_screen.dart';
 
 void main() {
@@ -65,7 +65,7 @@ class _MultiCamAppState extends State<MultiCamApp> {
       );
     }
     if (_role == 'controller') {
-      return ControllerHomeScreen(onSignedOut: _handleSignOut);
+      return ControllerDashboardScreen(onSignedOut: _handleSignOut);
     }
     if (_role == 'remote') {
       return RemoteHomeScreen(onSignedOut: _handleSignOut);

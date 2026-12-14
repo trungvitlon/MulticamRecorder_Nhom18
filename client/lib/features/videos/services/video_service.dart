@@ -57,6 +57,7 @@ class VideoService {
     int index = 0,
     int count = 20,
     String? sessionId,
+    String? roomId,
     String sort = 'created_at_desc',
   }) async {
     final res = await ApiClient.dio.get(
@@ -65,6 +66,7 @@ class VideoService {
         'index': index,
         'count': count,
         if (sessionId != null && sessionId.isNotEmpty) 'session_id': sessionId,
+        if (roomId != null && roomId.isNotEmpty) 'room_id': roomId,
         'sort': sort,
       },
     );

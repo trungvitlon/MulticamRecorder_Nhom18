@@ -6,6 +6,12 @@ import '../../../core/storage/token_storage.dart';
 class RoomService {
   static const _uuid = Uuid();
 
+  // Lấy lịch sử các phòng quay của Controller
+  static Future<Map<String, dynamic>> getRoomsHistory() async {
+    final res = await ApiClient.dio.get(ApiConstants.rooms);
+    return Map<String, dynamic>.from(res.data);
+  }
+
   // 10. Tạo phòng (Controller)
   static Future<Map<String, dynamic>> createRoom({
     String? roomName,

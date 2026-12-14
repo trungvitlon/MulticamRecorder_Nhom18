@@ -11,12 +11,16 @@ import 'video_player_screen.dart';
 
 class VideoGalleryScreen extends StatefulWidget {
   final bool isController;
+  final String? roomId;
+  final String? roomCode;
   final String? activeUploadState; // 'uploading' | 'uploaded' | 'failed'
   final int activeUploadPercent;
 
   const VideoGalleryScreen({
     super.key,
     required this.isController,
+    this.roomId,
+    this.roomCode,
     this.activeUploadState,
     this.activeUploadPercent = 0,
   });
@@ -73,7 +77,11 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
     }
 
     try {
-      final res = await VideoService.getListVideos(index: _currentIndex, count: _pageSize);
+      final res = await VideoService.getListVideos(
+        index: _currentIndex,
+        count: _pageSize,
+        roomId: widget.roomId,
+      );
       if (res['code'] == '1000' && res['data'] != null) {
         final data = res['data'];
         final fetched = List<Map<String, dynamic>>.from(
@@ -94,7 +102,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
 
         // Cache lại danh sách để xem khi mất mạng
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('$_cacheKeyPrefix${widget.isController}', jsonEncode(_videos));
+        await prefs.setString('$_cacheKeyPrefix${widget.isController}_${widget.roomId ?? 'all'}', jsonEncode(_videos));
       } else {
         await _loadFromCache();
       }
@@ -105,7 +113,7 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
 
   Future<void> _loadFromCache() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('$_cacheKeyPrefix${widget.isController}');
+    final raw = prefs.getString('$_cacheKeyPrefix${widget.isController}_${widget.roomId ?? 'all'}');
     if (raw != null && mounted) {
       final list = List<Map<String, dynamic>>.from(
         (jsonDecode(raw) as List).map((e) => Map<String, dynamic>.from(e)),
@@ -408,7 +416,9 @@ class _VideoGalleryScreenState extends State<VideoGalleryScreen> {
         centerTitle: true,
         backgroundColor: HustColors.surface,
         title: Text(
-          _isSelectionMode ? 'Đã chọn ${_selectedIds.length}' : 'Video đã quay',
+          _isSelectionMode
+              ? 'Đã chọn ${_selectedIds.length}'
+              : (widget.roomCode != null && widget.roomCode!.isNotEmpty ? 'Video phòng ${widget.roomCode}' : 'Video đã quay'),
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
         actions: [
